@@ -8,6 +8,7 @@ import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.subjects.CompletableSubject
+import kotlinx.coroutines.flow.Flow
 import net.ballmerlabs.scatterproto.InputStreamFlowableSubscriber
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.R
@@ -32,6 +33,7 @@ import net.ballmerlabs.uscatterbrain.util.enumerateMap
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.sdk.NodeId.Companion.BROADCAST
+import org.meshtastic.sdk.RadioClient
 import scatterbrain.Meshtastic
 import scatterbrain.Scatterbrain
 import scatterbrain.Meshtastic.MeshtasticAckCode
@@ -50,6 +52,7 @@ class MeshtasticSessionStateImpl @Inject constructor(
     val advertiser: Advertiser,
     val preferences: RouterPreferences,
     val context: Context,
+    val radioClient: RadioClient,
     val finalizer: MeshtasticSessionFinalizer,
     @Named(MeshtasticSessionSubcomponent.PARSE_SCHEDULER) val parseScheduler: Scheduler,
     @Named(MeshtasticSessionSubcomponent.ROUTER_ID) val routerId: Int,
@@ -213,6 +216,11 @@ class MeshtasticSessionStateImpl @Inject constructor(
     private fun handleAnnounceAckPacket(packet: MeshtasticAnnounceAckPacket): Flowable<ScatterSerializable<*>> {
         return mapStagePublisher(Stage.SYNACK) { s ->
             log.v("handleAnnounceAckPacket id=$routerId")
+            if (routerId > (radioClient.ownNode.value?.num ?: 0)) {
+                log.v("skipping handleMerkleStream")
+                return@mapStagePublisher Flowable.empty()
+            }
+
             when (packet.code) {
                 MeshtasticAckCode.FULL -> {
                     radioModule.startBacklog(routerId)

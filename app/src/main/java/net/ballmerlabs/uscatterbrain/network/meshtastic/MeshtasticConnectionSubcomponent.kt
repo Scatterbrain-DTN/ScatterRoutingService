@@ -90,6 +90,7 @@ interface MeshtasticConnectionSubcomponent {
                     .autoReconnect(true)
                     .storage(storage)
                     .protocolLogging(LogLevel.VERBOSE)
+                    .coroutineContext(coroutineScope.coroutineContext)
                     .logger { level, scope, str, throwable ->  ll.v("$scope : $str") }
                     .transport(transport)
                     .build()
