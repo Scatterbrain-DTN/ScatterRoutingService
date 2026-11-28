@@ -403,7 +403,13 @@ abstract class MerkleDao {
             .subscribe(rs)
 
         val hubsComplete = CompletableSubject.create()
+
         val hubs = Flowable.create({ obs ->
+            var pending: MerkleElement? = null
+            val emit: (MerkleElement) -> Unit = { e ->
+                pending?.let(obs::onNext)
+                pending = e
+            }
             //    p.connect()
             getHubs(
                 root,
@@ -415,8 +421,10 @@ abstract class MerkleDao {
                 mutableSetOf(),
                 AtomicInt(0),
                 scheduler,
-                limit
+                emit,
+                limit,
             )
+            pending?.let { v-> obs.onNext(v.copy(last = true)) }
             obs.onComplete()
         }, BackpressureStrategy.BUFFER)
             .concatWith(rs.getOrNull()
@@ -454,6 +462,7 @@ abstract class MerkleDao {
         nextOurs: MutableSet<String>,
         count: AtomicInt = AtomicInt(0),
         scheduler: Scheduler,
+        emit: (MerkleElement) -> Unit,
         target: Int? = null,
     ) {
         val c = count.getAndIncrement()
@@ -464,7 +473,7 @@ abstract class MerkleDao {
                 .toObservable()
                 .subscribeOn(scheduler)
                 .mergeWith(Completable.fromAction {
-                    hubs.onNext(
+                    emit(
                         MerkleElement(
                             bundle = root,
                         )
@@ -474,7 +483,7 @@ abstract class MerkleDao {
                 .blockingGet()
         } else {
             log.v("sending regular")
-            hubs.onNext(MerkleElement(bundle = root))
+            emit(MerkleElement(bundle = root))
             null
         }
 
@@ -518,6 +527,7 @@ abstract class MerkleDao {
                 nextOurs,
                 count,
                 scheduler,
+                emit,
                 target
             )
         }
@@ -534,6 +544,7 @@ abstract class MerkleDao {
                 nextOurs,
                 count,
                 scheduler,
+                emit,
                 target
             )
         }

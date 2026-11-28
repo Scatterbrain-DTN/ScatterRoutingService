@@ -8,7 +8,6 @@ import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.subjects.CompletableSubject
-import kotlinx.coroutines.flow.Flow
 import net.ballmerlabs.scatterproto.InputStreamFlowableSubscriber
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.R
@@ -35,9 +34,9 @@ import org.meshtastic.proto.MeshPacket
 import org.meshtastic.sdk.NodeId.Companion.BROADCAST
 import org.meshtastic.sdk.RadioClient
 import scatterbrain.Meshtastic
-import scatterbrain.Scatterbrain
 import scatterbrain.Meshtastic.MeshtasticAckCode
 import scatterbrain.Meshtastic.MeshtasticStream
+import scatterbrain.Scatterbrain
 import scatterbrain.Transfer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -318,17 +317,11 @@ class MeshtasticSessionStateImpl @Inject constructor(
                                 }
                                     .concatMap { p ->
                                         MeshtasticStreamPacket.fromStream(p)
-                                    }.enumerateMap { v, seq ->
-                                        MeshtasticStreamPacket(seq, v)
+                                    }.buffer(2, 1)
+                                    .enumerateMap { v, seq ->
+                                        MeshtasticStreamPacket(seq, v[0], end = v.size == 1)
                                     }
-                                    .concatMapLast { v ->
-                                        MeshtasticStreamPacket(
-                                            seq = v.seq,
-                                            body = v.payload,
-                                            end = true
-                                        )
-                                    }
-                                    .doOnNext { v -> log.v("${routerId} sending stream packet with seq=${v.seq}") }
+                                    .doOnNext { v -> log.v("$routerId sending stream packet with seq=${v.seq}") }
                                     .map { v ->
                                         val scatterSerializable = v as ScatterSerializable<*>
                                         scatterSerializable
@@ -341,24 +334,12 @@ class MeshtasticSessionStateImpl @Inject constructor(
 
 
                 val resp = hubresponse.hubs
-                    .map { hub ->
-                        listOf(hub.bundle.hash!!)
-                    }.concatWith(Single.just(listOf()))
                     .enumerateMap { hub, seq ->
-                        if (hub.isEmpty()) {
-                            MeshtasticMerklePacket(
-                                seq = seq,
-                                hashes = listOf(),
-                                end = true
-                            )
-                        } else {
-                            MeshtasticMerklePacket(
-                                seq = seq,
-                                hashes = hub,
-                                end = false
-                            )
-                        }
-
+                        MeshtasticMerklePacket(
+                            seq = seq,
+                            hashes = listOf(hub.bundle.hash!!),
+                            end = hub.last
+                        )
                     }
                     .doOnNext { v -> log.v("sending merkle packet hashes=${v.hashes.size} end=${v.end} size=${v.packet.serializedSize}") }
                     .doOnComplete { log.w("merkle hubs completed") }
