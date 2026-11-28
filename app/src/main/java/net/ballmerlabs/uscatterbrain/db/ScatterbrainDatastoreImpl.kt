@@ -692,9 +692,12 @@ class ScatterbrainDatastoreImpl @Inject constructor(
         }
     }
 
-    override fun getDefaultMerkleRoot(): Single<ByteArray> {
+    override fun getDefaultMerkleRoot(): Maybe<ByteArray> {
         return mDatastore.merkleDao().getRootsRandom()
-            .map { v -> v.first { v -> v.hash != null }.hash!! }
+            .flatMapMaybe { v -> when(v.size) {
+                0 -> Maybe.empty()
+                else -> Maybe.just(v.first { v -> v.hash != null }.hash!!)
+            } }
             .doOnSuccess { v -> LOG.v("getDefaultMerkle ${v.toHexString()}") }
             .subscribeOn(databaseScheduler)
     }

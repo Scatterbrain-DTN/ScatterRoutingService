@@ -27,7 +27,6 @@ import net.ballmerlabs.uscatterbrain.network.meshtastic.utils.fromMeshtastic
 import net.ballmerlabs.uscatterbrain.network.proto.BlockHeaderPacketParser
 import net.ballmerlabs.uscatterbrain.network.proto.BlockSequencePacketParser
 import net.ballmerlabs.uscatterbrain.network.wifidirect.WifiDirectRadioModule
-import net.ballmerlabs.uscatterbrain.util.concatMapLast
 import net.ballmerlabs.uscatterbrain.util.enumerateMap
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import org.meshtastic.proto.MeshPacket
@@ -187,28 +186,30 @@ class MeshtasticSessionStateImpl @Inject constructor(
         }
         return mapStagePublisher(Stage.ACK) { s ->
             log.v("handleAnnouncePacket id=$routerId")
-            datastore.getDefaultMerkleRoot().flatMapPublisher { root ->
-                val code = if (radioModule.getSessionCount() > MAX_SESSIONS) {
-                    radioModule.startBacklog(routerId)
-                    MeshtasticAckCode.FULL
-                } else {
-                    MeshtasticAckCode.TRANSACTION
+            datastore.getDefaultMerkleRoot()
+                .toSingle(byteArrayOf())
+                .flatMapPublisher { root ->
+                    val code = if (radioModule.getSessionCount() > MAX_SESSIONS) {
+                        radioModule.startBacklog(routerId)
+                        MeshtasticAckCode.FULL
+                    } else {
+                        MeshtasticAckCode.TRANSACTION
+                    }
+
+                    when (to) {
+                        BROADCAST.raw -> Flowable.just(
+                            MeshtasticAnnounceAckPacket(
+                                advertiser.getHashLuid(),
+                                root,
+                                code
+                            )
+                        ).doOnSubscribe { log.v("replying to broadcast me=$routerId") }
+
+                        null -> Flowable.error(IllegalStateException("packet with null to field"))
+                        else -> Flowable.error(IllegalStateException("packet with invalid to field $to my=$routerId"))
+                    }
+
                 }
-
-                when (to) {
-                    BROADCAST.raw -> Flowable.just(
-                        MeshtasticAnnounceAckPacket(
-                            advertiser.getHashLuid(),
-                            root,
-                            code
-                        )
-                    ).doOnSubscribe { log.v("replying to broadcast me=$routerId") }
-
-                    null -> Flowable.error(IllegalStateException("packet with null to field"))
-                    else -> Flowable.error(IllegalStateException("packet with invalid to field $to my=$routerId"))
-                }
-
-            }
         }
     }
 
@@ -245,126 +246,130 @@ class MeshtasticSessionStateImpl @Inject constructor(
     }
 
     private fun handleMerkleStream(): Flowable<ScatterSerializable<*>> {
-        return datastore.getDefaultMerkleRoot().flatMapPublisher { root ->
-            log.v("handleMerkleStream root=${root.toHexString()}")
-            val stream = currentMerkleStream.updateAndGet { s ->
-                when (s) {
-                    null -> MeshtasticPacketStream(MeshtasticMerklePacketParser.parser)
-                    else -> s
-                }
-            }!!
+        return datastore.getDefaultMerkleRoot()
+            .toSingle(byteArrayOf())
+            .flatMapPublisher { root ->
+                log.v("handleMerkleStream root=${root.toHexString()}")
+                val stream = currentMerkleStream.updateAndGet { s ->
+                    when (s) {
+                        null -> MeshtasticPacketStream(MeshtasticMerklePacketParser.parser)
+                        else -> s
+                    }
+                }!!
 
-            val streamBuffer = getStream()
+                val streamBuffer = getStream()
 
-            val out = ScatterSerializable.parseWrapperFromCRC(
-                BlockHeaderPacketParser.parser,
-                streamBuffer,
-                parseScheduler
-            ).doOnSuccess { v -> log.v("parsed blockheader end=${v.isEndOfStream}") }
-                .flatMap { header ->
-                    if (header.isEndOfStream) {
-                        Single.just(true)
-                    } else {
-                        val s = WifiDirectRadioModule.BlockDataStream(
-                            header,
-                            ScatterSerializable.parseWrapperFromCRC(
-                                BlockSequencePacketParser.parser,
-                                streamBuffer,
-                                parseScheduler
+                val out = ScatterSerializable.parseWrapperFromCRC(
+                    BlockHeaderPacketParser.parser,
+                    streamBuffer,
+                    parseScheduler
+                ).doOnSuccess { v -> log.v("parsed blockheader end=${v.isEndOfStream}") }
+                    .flatMap { header ->
+                        if (header.isEndOfStream) {
+                            Single.just(true)
+                        } else {
+                            val s = WifiDirectRadioModule.BlockDataStream(
+                                header,
+                                ScatterSerializable.parseWrapperFromCRC(
+                                    BlockSequencePacketParser.parser,
+                                    streamBuffer,
+                                    parseScheduler
+                                )
+                                    .repeat()
+                                    .takeWhile { p -> !p.isEnd }
+                                    .doOnNext { v -> log.v("parsed sequence ${v.isEnd}") },
+                                datastore.cacheDir
                             )
-                                .repeat()
-                                .takeWhile { p -> !p.isEnd }
-                                .doOnNext { v -> log.v("parsed sequence ${v.isEnd}") },
-                            datastore.cacheDir
-                        )
-                        datastore.insertMessage(s).andThen(s.await())
-                            .doOnComplete { log.w("inserted message!") }
-                            .toSingleDefault(false)
-                    }
-                }.repeat()
-                .takeUntil { v -> v }
-                .ignoreElements()
-
-                .doFinally { log.v("out completed") }
+                            datastore.insertMessage(s).andThen(s.await())
+                                .doOnComplete { log.w("inserted message!") }
+                                .toSingleDefault(false)
+                        }
+                    }.repeat()
+                    .takeUntil { v -> v }
+                    .ignoreElements()
+                    .doFinally { log.v("out completed") }
 
 
-            datastore.getMerkleHubs(
-                stream
-                    .concatMap { h ->
-                        Flowable.fromIterable(h.hashes)
-                    },
-                limit = 8
-            ).flatMapPublisher { hubresponse ->
-                log.w("got hubsresponse")
-                val obs: Flowable<ScatterSerializable<*>> =
-                    hubresponse.exclude.toList().flatMapPublisher { hashes ->
-                        log.w("got merkle hash list ${hashes.size}")
-                        preferences.getString(context.getString(R.string.pref_meshtastic), "all")
-                            .flatMapPublisher { opt ->
-                                when (opt) {
-                                    "all" -> datastore.getTopRandomMessages(
-                                        50,
-                                        hashes,
-                                        fileSize = MAX_FORWARD_SIZE
-                                    )
+                datastore.getMerkleHubs(
+                    stream
+                        .concatMap { h ->
+                            Flowable.fromIterable(h.hashes)
+                        },
+                    limit = 8
+                ).flatMapPublisher { hubresponse ->
+                    log.w("got hubsresponse")
+                    val obs: Flowable<ScatterSerializable<*>> =
+                        hubresponse.exclude.toList().flatMapPublisher { hashes ->
+                            log.w("got merkle hash list ${hashes.size}")
+                            preferences.getString(
+                                context.getString(R.string.pref_meshtastic),
+                                "all"
+                            )
+                                .flatMapPublisher { opt ->
+                                    when (opt) {
+                                        "all" -> datastore.getTopRandomMessages(
+                                            50,
+                                            hashes,
+                                            fileSize = MAX_FORWARD_SIZE
+                                        )
 
-                                    else -> datastore.getTopRandomMessages(
-                                        50,
-                                        hashes,
-                                        fileSize = MAX_FORWARD_SIZE,
-                                        flag = listOf(Transfer.MessageFlag.FORWARD_MESHTASTIC)
-                                    )
+                                        else -> datastore.getTopRandomMessages(
+                                            50,
+                                            hashes,
+                                            fileSize = MAX_FORWARD_SIZE,
+                                            flag = listOf(Transfer.MessageFlag.FORWARD_MESHTASTIC)
+                                        )
+                                    }
+                                        .concatMap { p ->
+                                            MeshtasticStreamPacket.fromStream(p)
+                                        }.buffer(2, 1)
+                                        .enumerateMap { v, seq ->
+                                            MeshtasticStreamPacket(seq, v[0], end = v.size == 1)
+                                        }
+                                        .doOnNext { v -> log.v("$routerId sending stream packet with seq=${v.seq}") }
+                                        .map { v ->
+                                            val scatterSerializable = v as ScatterSerializable<*>
+                                            scatterSerializable
+                                        }
+                                        .doFinally { log.v("obs completed") }
                                 }
-                                    .concatMap { p ->
-                                        MeshtasticStreamPacket.fromStream(p)
-                                    }.buffer(2, 1)
-                                    .enumerateMap { v, seq ->
-                                        MeshtasticStreamPacket(seq, v[0], end = v.size == 1)
-                                    }
-                                    .doOnNext { v -> log.v("$routerId sending stream packet with seq=${v.seq}") }
-                                    .map { v ->
-                                        val scatterSerializable = v as ScatterSerializable<*>
-                                        scatterSerializable
-                                    }
-                                    .doFinally { log.v("obs completed") }
-                            }
 
 
-                    }.doOnNext { v -> log.v("sending stream packet ${v.type}") }
+                        }.doOnNext { v -> log.v("sending stream packet ${v.type}") }
 
 
-                val resp = hubresponse.hubs
-                    .enumerateMap { hub, seq ->
-                        MeshtasticMerklePacket(
-                            seq = seq,
-                            hashes = listOf(hub.bundle.hash!!),
-                            end = hub.last
-                        )
-                    }
-                    .doOnNext { v -> log.v("sending merkle packet hashes=${v.hashes.size} end=${v.end} size=${v.packet.serializedSize}") }
-                    .doOnComplete { log.w("merkle hubs completed") }
-                    .map { v ->
-                        val scatterSerializable = v as ScatterSerializable<*>
-                        scatterSerializable
-                    }
+                    val resp = hubresponse.hubs
+                        .enumerateMap { hub, seq ->
+                            MeshtasticMerklePacket(
+                                seq = seq,
+                                hashes = listOf(hub.bundle.hash!!),
+                                end = hub.last
+                            )
+                        }
+                        .doOnNext { v -> log.v("sending merkle packet hashes=${v.hashes.size} end=${v.end} size=${v.packet.serializedSize}") }
+                        .doOnComplete { log.w("merkle hubs completed") }
+                        .map { v ->
+                            val scatterSerializable = v as ScatterSerializable<*>
+                            scatterSerializable
+                        }
 
 
 
 
-                resp
-                    .concatWith(obs.mergeWith(out))
-                    .doOnError { err ->
-                        log.v("sending handshake error $err")
-                        handshake.get().onError(err)
-                    }
-                    .doFinally {
-                        closeStream()
-                        handshake.get().onComplete()
-                        handshakeInProgress.set(false)
-                        log.v("all stream packets complete")
-                    }
-            }
-        }.doFinally { log.v("getDefaultMerkleRoot complete") }
+                    resp
+                        .concatWith(obs.mergeWith(out))
+                        .doOnError { err ->
+                            log.v("sending handshake error $err")
+                            handshake.get().onError(err)
+                        }
+                        .doFinally {
+                            closeStream()
+                            handshake.get().onComplete()
+                            handshakeInProgress.set(false)
+                            log.v("all stream packets complete")
+                        }
+                }
+            }.doFinally { log.v("getDefaultMerkleRoot complete") }
     }
 
     private fun handleAnnounceSynAckPacket(packet: MeshtasticAnnounceSynAckPacket): Flowable<ScatterSerializable<*>> {

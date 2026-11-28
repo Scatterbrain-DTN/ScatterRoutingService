@@ -48,8 +48,8 @@ import javax.inject.Singleton
 class MockScatterbrainDatastore @Inject constructor(
     private val ctx: Context,
 ) : ScatterbrainDatastore {
-    override fun getDefaultMerkleRoot(): Single<ByteArray> {
-        return Single.just(ByteArray(LibsodiumInterface.MERKLE_HASH_SIZE))
+    override fun getDefaultMerkleRoot(): Maybe<ByteArray> {
+        return Maybe.just(ByteArray(LibsodiumInterface.MERKLE_HASH_SIZE))
     }
 
     override fun purgeIdentities(fingerprint: UUID, purge: Boolean): Completable {

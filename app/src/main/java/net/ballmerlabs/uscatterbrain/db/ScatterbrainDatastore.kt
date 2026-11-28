@@ -576,7 +576,7 @@ interface ScatterbrainDatastore {
      */
     fun rehashMerkleAsync(): Completable
 
-    fun getDefaultMerkleRoot(): Single<ByteArray>
+    fun getDefaultMerkleRoot(): Maybe<ByteArray>
 
     fun getMerkleHubs(remote: Flowable<ByteArray>, limit: Int? = null): Single<HubResponse>
 
