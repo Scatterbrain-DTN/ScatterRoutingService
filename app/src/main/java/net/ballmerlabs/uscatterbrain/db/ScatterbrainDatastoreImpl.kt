@@ -696,7 +696,14 @@ class ScatterbrainDatastoreImpl @Inject constructor(
         return mDatastore.merkleDao().getRootsRandom()
             .flatMapMaybe { v -> when(v.size) {
                 0 -> Maybe.empty()
-                else -> Maybe.just(v.first { v -> v.hash != null }.hash!!)
+                else -> {
+                    val hash = v.first { v -> v.hash != null }.hash
+                    if (hash != null) {
+                        Maybe.just(hash)
+                    } else {
+                        Maybe.empty()
+                    }
+                }
             } }
             .doOnSuccess { v -> LOG.v("getDefaultMerkle ${v.toHexString()}") }
             .subscribeOn(databaseScheduler)
