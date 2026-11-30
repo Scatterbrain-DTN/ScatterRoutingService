@@ -4,6 +4,7 @@ import io.reactivex.FlowableSubscriber
 import io.reactivex.Maybe
 import io.reactivex.Single
 import org.reactivestreams.Subscription
+import java.util.Queue
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -25,9 +26,17 @@ class QueueSubject<T>(): FlowableSubscriber<T> {
         }
     }
 
+
+    fun poll(): T? = lock.withLock {
+        if (queue.peek()?.item == null)
+            null
+        else
+            queue.poll()?.item
+    }
+
     override fun onNext(t: T?) {
         lock.withLock {
-            queue.put(QueueItem(t))
+            queue.offer(QueueItem(t))
             subscription.forEach { s -> s.request(1) }
         }
     }
@@ -35,6 +44,7 @@ class QueueSubject<T>(): FlowableSubscriber<T> {
     override fun onError(t: Throwable?) {
         lock.withLock {
             complete.set(true)
+            queue.offer(QueueItem(null))
         }
     }
 
@@ -81,7 +91,7 @@ class QueueSubject<T>(): FlowableSubscriber<T> {
         Log.e("debug", "queue complete?")
         lock.withLock {
             complete.set(true)
-            queue.put(QueueItem(null))
+            queue.offer(QueueItem(null))
         }
     }
 }
