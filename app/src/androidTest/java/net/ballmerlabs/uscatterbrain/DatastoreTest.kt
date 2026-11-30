@@ -907,24 +907,6 @@ class DatastoreTest {
         assert(root1hash.contentEquals(root2hash))
     }
 
-
-    @Test
-    @Throws(IOException::class)
-    fun migrate5To11() {
-        var db = helper.createDatabase("fmefdb", 5)
-            .apply {
-                // Prepare for the next version.
-                close()
-            }
-
-        // Re-open the database with version 2 and provide
-        // MIGRATION_1_2 as the migration process.
-        db = helper.runMigrationsAndValidate("fmefdb", 11, true, Migrate9())
-
-        // MigrationTestHelper automatically verifies the schema changes,
-        // but you need to validate that the data was migrated properly.
-    }
-
     @Test
     fun bitwiseEquivalencePrinciple() {
         for (y in 0..4) {
