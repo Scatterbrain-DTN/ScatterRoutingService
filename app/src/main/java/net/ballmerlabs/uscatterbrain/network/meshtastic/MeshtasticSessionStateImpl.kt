@@ -1,17 +1,21 @@
 package net.ballmerlabs.uscatterbrain.network.meshtastic
 
 import android.content.Context
+import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Flowable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
+import io.reactivex.disposables.Disposable
 import io.reactivex.subjects.CompletableSubject
+import io.reactivex.subjects.PublishSubject
 import net.ballmerlabs.scatterproto.InputStreamFlowableSubscriber
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.R
 import net.ballmerlabs.uscatterbrain.RouterPreferences
+import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
 import net.ballmerlabs.uscatterbrain.network.meshtastic.proto.MeshtasticAnnounceAckPacket
@@ -38,10 +42,17 @@ import scatterbrain.Meshtastic.MeshtasticStream
 import scatterbrain.Scatterbrain
 import scatterbrain.Transfer
 import java.util.UUID
+import java.util.concurrent.Flow
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Named
+
+data class StreamPair(
+    val first: MeshtasticPacketStream<MeshtasticStreamPacket, MeshtasticStream>,
+    val second: InputStreamFlowableSubscriber
+)
 
 @MeshtasticSessionScope
 class MeshtasticSessionStateImpl @Inject constructor(
@@ -54,9 +65,14 @@ class MeshtasticSessionStateImpl @Inject constructor(
     val finalizer: MeshtasticSessionFinalizer,
     @Named(MeshtasticSessionSubcomponent.PARSE_SCHEDULER) val parseScheduler: Scheduler,
     @Named(MeshtasticSessionSubcomponent.ROUTER_ID) val routerId: Int,
+    @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) val timeoutScheduler: Scheduler
 ) : MeshtasticSessionState {
 
     private val log by scatterLog()
+
+    private val activity = PublishSubject.create<Boolean>()
+    private val abort = PublishSubject.create<Unit>()
+    private val watchdog = AtomicReference<Disposable?>()
 
     private val handshakeInProgress = AtomicBoolean(false)
 
@@ -67,34 +83,57 @@ class MeshtasticSessionStateImpl @Inject constructor(
             MeshtasticPacketStream(MeshtasticMerklePacketParser.parser)
         )
     private val currentDataStream =
-        AtomicReference<Pair<MeshtasticPacketStream<MeshtasticStreamPacket, MeshtasticStream>, InputStreamFlowableSubscriber>?>(
+        AtomicReference<StreamPair?>(
             null
         )
 
     private val handshake = AtomicReference(CompletableSubject.create())
 
 
+    private fun resetWatchdog() {
+        watchdog.getAndSet(
+            activity.startWith(true)
+                .switchMapCompletable {
+                    Completable.timer(45, TimeUnit.SECONDS, timeoutScheduler)
+                }
+                .subscribe {
+                    log.w("handshake timeout $routerId")
+                    abort.onNext(Unit)
+                    closeStream()
+                    handshakeInProgress.set(false)
+                    stage.set(Stage.ANNOUNCE)
+                }
+        )?.dispose()
+    }
+
+
+    private fun disableWatchdog() = watchdog.getAndSet(null)?.dispose()
+
+    private fun newStream(u: StreamPair?): StreamPair {
+        return when (u) {
+            null -> {
+                val stream = MeshtasticPacketStream(MeshtasticStreamPacketParser.parser)
+                val buf = InputStreamFlowableSubscriber(
+                    1024 * 64,
+                    blocksize = MeshtasticStreamPacket.fragsize
+                )
+                stream.map { v -> v.payload }
+                    .subscribe(buf)
+                StreamPair(stream, buf)
+            }
+
+            else -> u
+        }
+    }
+
     private fun getStream(): InputStreamFlowableSubscriber {
         return currentDataStream.updateAndGet { u ->
-            when (u) {
-                null -> {
-                    val stream = MeshtasticPacketStream(MeshtasticStreamPacketParser.parser)
-                    val buf = InputStreamFlowableSubscriber(
-                        1024 * 64,
-                        blocksize = MeshtasticStreamPacket.fragsize
-                    )
-                    stream.map { v -> v.payload }.subscribe(buf)
-                    Pair(stream, buf)
-                }
-
-                else -> u
-            }
+            newStream(u)
         }!!.second
-
     }
 
     fun closeStream() {
-        val stream = currentDataStream.getAndSet(null)
+        val stream = currentDataStream.getAndSet(newStream(null))
         stream?.second?.close()
         currentMerkleStream.set(MeshtasticPacketStream(MeshtasticMerklePacketParser.parser))
     }
@@ -108,8 +147,7 @@ class MeshtasticSessionStateImpl @Inject constructor(
         return Single.fromCallable {
             stage.getAndSet(Stage.LOCKED)
         }.flatMap { s ->
-            func(s)
-                .doOnSuccess { stage.set(onSuccess) }
+            func(s).doOnSuccess { stage.set(onSuccess) }
         }
 
     }
@@ -184,6 +222,7 @@ class MeshtasticSessionStateImpl @Inject constructor(
             log.w("attempting duplicate handshake with $routerId, ignoring")
             return Flowable.empty()
         }
+        resetWatchdog()
         return mapStagePublisher(Stage.ACK) { s ->
             log.v("handleAnnouncePacket id=$routerId")
             datastore.getDefaultMerkleRoot()
@@ -224,12 +263,14 @@ class MeshtasticSessionStateImpl @Inject constructor(
             when (packet.code) {
                 MeshtasticAckCode.FULL -> {
                     radioModule.startBacklog(routerId)
-                    Flowable.empty()
+                    handshakeInProgress.set(false)
+                    Flowable.error(IllegalStateException("full"))
                 }
 
                 else -> {
                     val code = if (radioModule.getSessionCount() > MAX_SESSIONS) {
                         radioModule.startBacklog(routerId)
+                        handshakeInProgress.set(false)
                         MeshtasticAckCode.FULL
                     } else {
                         MeshtasticAckCode.TRANSACTION
@@ -239,7 +280,13 @@ class MeshtasticSessionStateImpl @Inject constructor(
                         .map { v ->
                             val scatterSerializable = v as ScatterSerializable<*>
                             scatterSerializable
-                        }.concatWith(handleMerkleStream())
+                        }.concatWith(Flowable.defer {
+                            if (code == MeshtasticAckCode.TRANSACTION) {
+                                handleMerkleStream()
+                            } else {
+                                Flowable.error(IllegalStateException("full"))
+                            }
+                        })
                 }
             }
         }
@@ -288,6 +335,7 @@ class MeshtasticSessionStateImpl @Inject constructor(
                     .takeUntil { v -> v }
                     .ignoreElements()
                     .doFinally { log.v("out completed") }
+
 
 
                 datastore.getMerkleHubs(
@@ -353,23 +401,21 @@ class MeshtasticSessionStateImpl @Inject constructor(
                             scatterSerializable
                         }
 
-
-
-
                     resp
                         .concatWith(obs.mergeWith(out))
+                        .takeUntil(abort.toFlowable(BackpressureStrategy.LATEST))
+                        .doFinally {
+                            closeStream()
+                            handshakeInProgress.set(false)
+                        }
                         .doOnError { err ->
                             log.v("sending handshake error $err")
                             handshake.get().onError(err)
                         }
-                        .doFinally {
-                            closeStream()
-                            handshake.get().onComplete()
-                            handshakeInProgress.set(false)
-                            log.v("all stream packets complete")
-                        }
                 }
-            }.doFinally { log.v("getDefaultMerkleRoot complete") }
+            }.doFinally {
+                log.v("getDefaultMerkleRoot complete")
+            }
     }
 
     private fun handleAnnounceSynAckPacket(packet: MeshtasticAnnounceSynAckPacket): Flowable<ScatterSerializable<*>> {
@@ -388,7 +434,7 @@ class MeshtasticSessionStateImpl @Inject constructor(
 
     override fun handlePacket(packet: MeshPacket): Flowable<ScatterSerializable<*>> {
         return Single.just(packet).flatMapPublisher { v ->
-
+            activity.onNext(true)
             val p = v.decoded?.payload?.fromMeshtastic()
             log.v("meshtastic packet ${p?.type}")
             when (p?.type) {
@@ -413,7 +459,11 @@ class MeshtasticSessionStateImpl @Inject constructor(
 
                 else -> Flowable.just(MeshtasticErrPacket(Meshtastic.MeshtasticErrCode.INVALID_ARGUMENT))
             }
-        }.doOnNext { p -> log.v("replying with ${p.type}") }
+        }
+            .doOnNext { p ->
+                log.v("replying with ${p.type}")
+                activity.onNext(true)
+        }
             .onErrorResumeNext { e: Throwable ->
                 log.e("meshtastic error $e")
                 e.printStackTrace()

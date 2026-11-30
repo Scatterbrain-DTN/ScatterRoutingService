@@ -18,6 +18,7 @@ import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.RadioClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -100,7 +101,7 @@ class MeshtasticRadioModuleImpl @Inject constructor(
                         val from = radioClient.ownNode.value?.num
                         rxCompletable {
                             radioClient.send(reply.toPacket(packet.from, from = from)).await()
-                        }
+                        }.timeout(45, TimeUnit.SECONDS, timeoutScheduler)
 
                     }.doOnError { err-> log.e("failed to handle packet: $err") }
                     .onErrorComplete()

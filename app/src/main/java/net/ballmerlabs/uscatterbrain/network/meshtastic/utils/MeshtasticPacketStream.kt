@@ -21,6 +21,7 @@ class MeshtasticPacketStream<T: SeqLike<U>, U: MessageLite>(
     private val currentSeq = AtomicInt(0)
     private val waiting = ConcurrentLinkedQueue<T>()
     private val lock = ReentrantLock()
+    private var endSeq: Int? = null
     val buf = TreeMap<Int, T>()
     val obs = PublishProcessor.create<T>()
 
@@ -46,6 +47,10 @@ class MeshtasticPacketStream<T: SeqLike<U>, U: MessageLite>(
         }
         currentSeq.set(seq)
         if(packet.end)
+            endSeq = packet.seq
+
+        val end = endSeq
+        if (end != null && currentSeq.get() > end)
             close()
     }
 
