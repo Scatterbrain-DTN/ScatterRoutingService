@@ -405,27 +405,30 @@ abstract class MerkleDao {
         val hubsComplete = CompletableSubject.create()
 
         val hubs = Flowable.create({ obs ->
-            var pending: MerkleElement? = null
-            val emit: (MerkleElement) -> Unit = { e ->
-                pending?.let(obs::onNext)
-                pending = e
+            lock.withLock {
+                var pending: MerkleElement? = null
+                val emit: (MerkleElement) -> Unit = { e ->
+                    pending?.let(obs::onNext)
+                    pending = e
+                }
+                //    p.connect()
+                getHubs(
+                    root,
+                    root,
+                    obs,
+                    rs,
+                    exclude,
+                    mutableSetOf(),
+                    mutableSetOf(),
+                    AtomicInt(0),
+                    scheduler,
+                    emit,
+                    limit,
+                    true
+                )
+                pending?.let { v -> obs.onNext(v.copy(last = true)) }
+                obs.onComplete()
             }
-            //    p.connect()
-            getHubs(
-                root,
-                root,
-                obs,
-                rs,
-                exclude,
-                mutableSetOf(),
-                mutableSetOf(),
-                AtomicInt(0),
-                scheduler,
-                emit,
-                limit,
-            )
-            pending?.let { v-> obs.onNext(v.copy(last = true)) }
-            obs.onComplete()
         }, BackpressureStrategy.BUFFER)
             .concatWith(rs.getOrNull()
                 .repeat()
@@ -442,6 +445,11 @@ abstract class MerkleDao {
             hubs = hubs,
             exclude = remoteComplete.andThen(hubsComplete)
                 .andThen(Flowable.defer {
+                    var next = rs.poll()
+                    while (next != null) {
+                        next.item?.let(exclude::add)
+                        next = rs.poll()
+                    }
                     Flowable.fromIterable(exclude)
                 })
                 .doFinally {
@@ -464,28 +472,14 @@ abstract class MerkleDao {
         scheduler: Scheduler,
         emit: (MerkleElement) -> Unit,
         target: Int? = null,
+        initial: Boolean = false
     ) {
         val c = count.getAndIncrement()
         if (root?.hash == null || permaRoot?.hash == null || (target != null && c >= target))
             return
-        val item = if (remote.hasItem()) {
-            remote.get()
-                .toObservable()
-                .subscribeOn(scheduler)
-                .mergeWith(Completable.fromAction {
-                    emit(
-                        MerkleElement(
-                            bundle = root,
-                        )
-                    )
-                })
-                .firstElement()
-                .blockingGet()
-        } else {
-            log.v("sending regular")
-            emit(MerkleElement(bundle = root))
-            null
-        }
+        emit(MerkleElement(bundle = root))
+
+        val item = remote.poll()
 
         if (item?.item != null)
             exclude.add(item.item)
@@ -498,7 +492,7 @@ abstract class MerkleDao {
         val childTwoHub = getNextHub(root.childTwo)
         if (
             (item?.item != null && item.item.contentEquals(hash)) ||
-            nextTheirs.contains(item?.item?.toHexString()) ||
+            nextOurs.contains(item?.item?.toHexString()) ||
             nextOurs.contains(hash.toHexString())
         ) {
             log.w("MATCH! on ${hash.toHexString()}")
@@ -510,10 +504,9 @@ abstract class MerkleDao {
         if (item?.item != null) {
             nextOurs.add(item.item.toHexString())
         }
+
+
         nextTheirs.add(hash.toHexString())
-
-
-
 
         if (childOneHub != null) {
             //    log.v("getHubs: ${root.id} ${childOneHub.hash?.toHexString()}")
