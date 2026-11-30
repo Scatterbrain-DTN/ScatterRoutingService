@@ -106,6 +106,11 @@ class UuidTypeConverter {
         AutoMigration(
             from = 28,
             to = 29
+        ),
+        AutoMigration(
+            from = 5,
+            to = 11,
+            spec = Datastore.Companion.MigrationSpec9::class
         )
     ]
 )
@@ -117,16 +122,17 @@ abstract class Datastore : RoomDatabase() {
     abstract fun merkleDao(): MerkleDao
     abstract fun meshtasticDao(): MeshtasticDao
 
-    @DeleteColumn(
-        tableName = "messages",
-        columnName = "from"
-    )
-    @RenameColumn(
-        tableName = "messages",
-        fromColumnName = "to",
-        toColumnName = "recipient_fingerprint"
-    )
-    class MigrationSpec9 : AutoMigrationSpec
-
+    companion object {
+        @DeleteColumn(
+            tableName = "messages",
+            columnName = "from"
+        )
+        @RenameColumn(
+            tableName = "messages",
+            fromColumnName = "to",
+            toColumnName = "recipient_fingerprint"
+        )
+        class MigrationSpec9 : AutoMigrationSpec
+    }
 
 }
