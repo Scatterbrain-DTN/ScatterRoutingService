@@ -87,9 +87,6 @@ android {
         //disable("JvmStaticProvidesInObjectDetector", "FieldSiteTargetOnQualifierAnnotation", "ModuleCompanionObjects", "ModuleCompanionObjectsNotInModuleParent")
     }
     namespace = "net.ballmerlabs.uscatterbrain"
-    kotlinOptions {
-        freeCompilerArgs = listOf("-XXLanguage:+PropertyParamAnnotationDefaultTargetMode")
-    }
     compileSdk = 37
 }
 
