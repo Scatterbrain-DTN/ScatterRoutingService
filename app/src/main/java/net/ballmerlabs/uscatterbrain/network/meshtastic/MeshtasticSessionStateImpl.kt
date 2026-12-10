@@ -18,6 +18,7 @@ import net.ballmerlabs.uscatterbrain.RouterPreferences
 import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
+import net.ballmerlabs.uscatterbrain.network.meshtastic.proto.MESHTASTIC_PROTO_VER
 import net.ballmerlabs.uscatterbrain.network.meshtastic.proto.MeshtasticAnnounceAckPacket
 import net.ballmerlabs.uscatterbrain.network.meshtastic.proto.MeshtasticAnnouncePacket
 import net.ballmerlabs.uscatterbrain.network.meshtastic.proto.MeshtasticAnnounceSynAckPacket
@@ -218,6 +219,13 @@ class MeshtasticSessionStateImpl @Inject constructor(
     ): Flowable<ScatterSerializable<*>> {
         if (remoteLuid == null)
             remoteLuid = packet.remoteLuid
+
+        if (packet.version != MESHTASTIC_PROTO_VER) {
+            handshakeInProgress.set(false)
+            log.v("wrong proto version ${packet.version}")
+            return Flowable.empty()
+        }
+
         if (handshakeInProgress.getAndSet(true)) {
             log.w("attempting duplicate handshake with $routerId, ignoring")
             return Flowable.empty()
