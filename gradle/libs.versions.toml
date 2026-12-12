@@ -2,7 +2,7 @@
 accompanistPermissions = "0.37.3"
 activity-compose = "1.13.0"
 activityKtx = "1.13.0"
-agp = "9.2.1"
+agp = "9.5.2"
 androidIdenticons = "v11"
 appcompat = "1.7.1"
 appintro = "6.3.1"
@@ -44,6 +44,7 @@ kotlin-reflect = "2.4.0"
 kotlin-stdlib-jdk7 = "2.4.0"
 kotlin-stdlib-version = "2.1.20"
 kotlinBip39 = "1.0.9"
+kotlinGradlePlugin = "1.8.0"
 kotlinMetadataJvm = "2.4.0"
 kotlinpoet-ksp = "2.3.0"
 kotlin-stdlib = "2.4.0"
@@ -93,9 +94,9 @@ rxjava2Extras = "0.2.2"
 rxjava2ExtrasVersion = "0.2.2"
 rxJavaVersion = "2.2.21"
 rxrelay = "2.1.1"
-sdkCore = "0.2.0"
-sdkStorageSqldelight = "0.2.0"
-sdkTransportTcp = "0.2.0"
+sdkCore = "0.2.1-SNAPSHOT"
+sdkStorageSqldelight = "0.2.1-SNAPSHOT"
+sdkTransportTcp = "0.2.1-SNAPSHOT"
 security-crypto = "1.1.0"
 sqliteAndroid = "3.49.0"
 startup-runtime = "1.2.0"
@@ -191,6 +192,7 @@ jetbrains-kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-co
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlin-bip39 = { module = "cash.z.ecc.android:kotlin-bip39", version.ref = "kotlinBip39" }
 kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+kotlin-gradle-plugin-v180 = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlinGradlePlugin" }
 kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlinMetadataJvm" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin-reflect" }
 kotlin-serialization = { group = "org.jetbrains.kotlin", name = "kotlin-serialization", version.ref = "kotlin" }

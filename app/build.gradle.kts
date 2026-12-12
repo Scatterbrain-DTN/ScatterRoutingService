@@ -2,7 +2,6 @@ import java.net.URI
 
 plugins {
     id("com.android.library")
-    id("kotlin-android")
     id("com.google.devtools.ksp")
     id("org.jetbrains.kotlin.plugin.parcelize")
     id("org.jetbrains.dokka") version "2.2.0"
