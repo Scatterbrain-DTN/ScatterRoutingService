@@ -1,10 +1,14 @@
 package net.ballmerlabs.uscatterbrain.network.meshtastic
 
+import com.jakewharton.rxrelay2.BehaviorRelay
 import io.reactivex.Completable
 import io.reactivex.Flowable
 import io.reactivex.Scheduler
+import io.reactivex.Single
 import kotlinx.coroutines.rx2.asFlowable
 import kotlinx.coroutines.rx2.rxCompletable
+import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
+import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceType
 import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
@@ -16,6 +20,7 @@ import net.ballmerlabs.uscatterbrain.util.scatterLog
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.RadioClient
+import org.meshtastic.sdk.TransportIdentity
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
@@ -31,6 +36,7 @@ class MeshtasticRadioModuleImpl @Inject constructor(
     val radioClient: RadioClient,
     @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) val timeoutScheduler: Scheduler,
 ) : MeshtasticRadioModule {
+
 
 
     private val log by scatterLog()
@@ -88,6 +94,8 @@ class MeshtasticRadioModuleImpl @Inject constructor(
     override fun connect(): Completable {
         return rxCompletable {
             radioClient.connect()
+        }.doOnSubscribe {
+
         }
     }
 
@@ -129,4 +137,7 @@ class MeshtasticRadioModuleImpl @Inject constructor(
                     .doFinally { log.v("sendPacket complete") }
             }
     }
+
+
+
 }

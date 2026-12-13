@@ -3,6 +3,7 @@ package net.ballmerlabs.uscatterbrain
 import android.net.Uri
 import io.reactivex.Completable
 import io.reactivex.Single
+import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
 import net.ballmerlabs.scatterbrainsdk.Identity
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.ScatterMessage
@@ -45,4 +46,5 @@ interface RoutingServiceBackend {
     fun deleteDesktopApp(pubkey: ByteArray): Completable
     fun connectMeshtastic(config: MeshtasticConnectionConfig): Single<Boolean>
     fun syncMeshtastic(): Completable
+    fun getConnectedDevices(): Single<List<ConnectedDevice>>
 }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.ScatterMessage
+import net.ballmerlabs.scatterbrainsdk.internal.RouterData
 import net.ballmerlabs.scatterproto.DEFAULT_BLOCKSIZE
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.db.RouterPreferencesImpl
@@ -111,6 +112,10 @@ class DatastoreTest {
 
                 override fun unpauseScan() {
 
+                }
+
+                override fun broadcastRouterData(data: RouterData) {
+                    TODO("Not yet implemented")
                 }
 
                 override fun broadcastTransactionResult(transactionStats: HandshakeResult): Completable {

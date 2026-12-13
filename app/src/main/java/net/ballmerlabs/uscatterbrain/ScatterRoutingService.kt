@@ -909,6 +909,21 @@ class ScatterRoutingService : LifecycleService() {
             callbackHandles[handle] = Callback(callingPackageName, disp)
         }
 
+
+        override fun getConnectedDevices(callback: ConnectedDeviceCallback) {
+            checkSuperuserPermission()
+            val handle = generateNewHandle()
+            val disp = mBackend.getConnectedDevices()
+                .doOnDispose { callbackHandles.remove(handle) }
+                .doFinally { callbackHandles.remove(handle) }
+                .subscribe(
+                    { v -> callback.onResult(v.toTypedArray()) },
+                    { e -> callback.onError(e.toString())}
+                )
+
+            callbackHandles[handle] = Callback(callingPackageName, disp)
+        }
+
         override fun randomizeLuid(callback: UnitCallback) {
             checkSuperuserPermission()
             mBackend.advertiser.randomizeLuidAndRemove()

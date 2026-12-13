@@ -19,6 +19,7 @@ import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.RouterState
 import net.ballmerlabs.scatterbrainsdk.ScatterbrainApi
+import net.ballmerlabs.scatterbrainsdk.internal.RouterData
 import net.ballmerlabs.uscatterbrain.R
 import net.ballmerlabs.uscatterbrain.RouterPreferences
 import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
@@ -116,6 +117,15 @@ class ScatterbrainSchedulerImpl @Inject constructor(
         intent.putExtra(ScatterbrainApi.EXTRA_ROUTER_STATE, routerState as Parcelable)
         context.sendBroadcast(intent, ScatterbrainApi.PERMISSION_ACCESS)
     }
+
+
+    override fun broadcastRouterData(data: RouterData) {
+        LOG.w("broadcastRouterData $data")
+        val intent = Intent(ScatterbrainApi.DATA_EVENT)
+        intent.putExtra(ScatterbrainApi.EXTRA_ROUTER_DATA,data)
+        context.sendBroadcast(intent, ScatterbrainApi.PERMISSION_SUPERUSER)
+    }
+
 
     override fun authorizeDesktop(fingerprint: ByteArray, authorize: Boolean): Completable {
         return Completable.defer {

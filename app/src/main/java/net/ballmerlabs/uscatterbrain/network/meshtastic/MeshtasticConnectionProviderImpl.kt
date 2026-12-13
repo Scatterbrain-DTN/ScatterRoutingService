@@ -3,29 +3,41 @@ package net.ballmerlabs.uscatterbrain.network.meshtastic
 
 import com.jakewharton.rxrelay2.BehaviorRelay
 import io.ktor.http.Url
+import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Single
 import io.reactivex.subjects.BehaviorSubject
+import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
+import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceType
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.MeshtasticMode
+import net.ballmerlabs.scatterbrainsdk.internal.RouterData
+import net.ballmerlabs.uscatterbrain.scheduler.ScatterbrainScheduler
 import net.ballmerlabs.uscatterbrain.util.FirebaseWrapper
 import net.ballmerlabs.uscatterbrain.util.retryDelay
 import net.ballmerlabs.uscatterbrain.util.scatterLog
+import org.meshtastic.sdk.ConnectionState
+import org.meshtastic.sdk.TransportIdentity
 import org.meshtastic.sdk.transport.ble.BleTransport
 import org.meshtastic.sdk.transport.tcp.TcpTransport
 import java.net.InetSocketAddress
 import java.net.SocketAddress
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
+import kotlin.collections.remove
 
 @Singleton
 class MeshtasticConnectionProviderImpl @Inject constructor(
     val firebaseCrashlytics: FirebaseWrapper,
+    val scheduler: Provider<ScatterbrainScheduler>,
     val builder: MeshtasticConnectionSubcomponent.Builder
 ) : MeshtasticConnectionProvider {
 
+    val connected = mutableMapOf<String, ConnectedDevice>()
+    val connectedObs = BehaviorRelay.create<List<ConnectedDevice>>()
 
     private val log by scatterLog()
     private val connection = AtomicReference<Observable<MeshtasticConnectionSubcomponent>?>(null)
@@ -50,9 +62,31 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
 
             Observable.just(module)
                 .flatMapSingle { v -> v.module().connect()
+//                    .doOnComplete {
+//                        updateConnected(config)
+//                    }
                     .retryDelay(5, 5)
-                    .andThen(Single.just(v)) }
+                    .andThen(
+                        Single.just(v)
+
+                    ) }
                 .mergeWith(module.module().handlePackets())
+                .mergeWith(
+                    module.module().getConnection()
+                        .doOnNext { v ->
+                            log.w("connection event: $v")
+                            when(v) {
+                                ConnectionState.Disconnected -> updateDisconnected(config)
+                                ConnectionState.Connected -> updateConnected(config)
+                                else -> Unit
+                            }
+                        }.doFinally {
+                            log.e("getConnection() complete")
+                        }.ignoreElements()
+                )
+                .doFinally {
+                    updateDisconnected(config)
+                }
         }
     }
 
@@ -94,7 +128,30 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
             .onErrorComplete()
     }
 
+    @Synchronized
+    private fun updateConnected(conn: MeshtasticConnectionConfig) {
+        connected[conn.key()] = conn.connectedDevice()
+        connectedObs.accept(connected.values.toList())
+        scheduler.get().broadcastRouterData(RouterData(
+            connectedDevices = true
+        ))
+    }
+
+    @Synchronized
+    private fun updateDisconnected(conn: MeshtasticConnectionConfig) {
+        connected.remove(conn.key())
+        connectedObs.accept(connected.values.toList())
+        scheduler.get().broadcastRouterData(RouterData(
+            connectedDevices = true
+        ))
+    }
+
+    override fun getConnectedDevices(): Single<List<ConnectedDevice>> {
+        return connectedObs.map { v -> v.toList() }.firstOrError()
+    }
+
     init {
         connectionUpdate.accept(connection)
+        connectedObs.accept(listOf())
     }
 }

@@ -18,6 +18,7 @@ import io.reactivex.Single
 import io.reactivex.disposables.Disposable
 import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.rx2.rxCompletable
+import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.Identity
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
@@ -437,5 +438,9 @@ class RoutingServiceBackendImpl @Inject constructor(
             )
         protocolDisposableSet.add(d)
         disp.set(d)
+    }
+
+    override fun getConnectedDevices(): Single<List<ConnectedDevice>> {
+        return meshtasticBinderProvider.getConnectedDevices()
     }
 }
