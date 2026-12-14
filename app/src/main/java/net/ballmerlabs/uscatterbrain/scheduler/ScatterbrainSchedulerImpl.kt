@@ -7,14 +7,18 @@ import android.net.wifi.WifiManager
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.ParcelUuid
 import android.os.Parcelable
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.polidea.rxandroidble2.RxBleClient
 import com.polidea.rxandroidble2.scan.ScanFilter
 import com.polidea.rxandroidble2.scan.ScanSettings
 import com.polidea.rxandroidble2.scan.ScanSettings.SCAN_MODE_LOW_POWER
 import io.reactivex.Completable
+import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.disposables.Disposable
+import kotlinx.coroutines.rx2.await
+import kotlinx.serialization.json.Json
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.RouterState
@@ -79,7 +83,6 @@ class ScatterbrainSchedulerImpl @Inject constructor(
 ) : ScatterbrainScheduler {
     private val LOG by scatterLog()
 
-    var currentMeshtasticConfig: MeshtasticConnectionConfig? = null
     // private var pendingIntentLegacy = ScanBroadcastReceiver.newPendingIntentLegacy(context)
     private val discoveryLock = AtomicReference(false)
     override val isDiscovering: Boolean
@@ -323,8 +326,21 @@ class ScatterbrainSchedulerImpl @Inject constructor(
         }
     }
 
-    override fun setMeshtasticConfig(config: MeshtasticConnectionConfig) {
-        currentMeshtasticConfig = config
+    override fun setMeshtasticConfig(config: MeshtasticConnectionConfig): Completable {
+        val key = context.getString(R.string.meshtastic_autoconnect)
+        return preferences.edit { pref ->
+            pref[stringPreferencesKey(key)] = Json.encodeToString(config)
+        }
+    }
+
+    override fun getMeshtasticConfig(): Maybe<MeshtasticConnectionConfig> {
+        val key = context.getString(R.string.meshtastic_autoconnect)
+        return preferences.getString(key, null)
+            .map<MeshtasticConnectionConfig> { v -> Json.decodeFromString(v) }
+            .onErrorResumeNext(
+                preferences.edit { p ->
+                    p.remove(stringPreferencesKey(key))
+                }.toMaybe())
     }
 
     override fun start() {
@@ -353,20 +369,20 @@ class ScatterbrainSchedulerImpl @Inject constructor(
                 )
             )
             .flatMapCompletable { transports ->
-                val config = currentMeshtasticConfig
-                if (transports.contains("meshtastic") && meshtasticInstalled && config != null)
-                    Completable.fromAction {
-                        meshtasticBinderProvider.connectBinderAsync(config)
-                    } .subscribeOn(mainThread)
-                        .observeOn(operationsScheduler)
-                        .andThen(meshtasticBinderProvider.awaitConnection().ignoreElement())
-                        .timeout(10, TimeUnit.SECONDS, timeoutScheduler)
-                        .doOnComplete { LOG.v("meshtastic binder connected on start!") }
-                else {
-                    Completable.complete()
-                }.onErrorComplete()
-                    .andThen(startBluetooth(transports))
-
+                getMeshtasticConfig().flatMapCompletable { config ->
+                    LOG.w("got meshtastic config $config")
+                    if (transports.contains("meshtastic") && meshtasticInstalled )
+                        Completable.fromAction {
+                            meshtasticBinderProvider.connectBinderAsync(config)
+                        }.subscribeOn(mainThread)
+                            .observeOn(operationsScheduler)
+                            .andThen(meshtasticBinderProvider.awaitConnection().ignoreElement())
+                            .timeout(10, TimeUnit.SECONDS, timeoutScheduler)
+                            .doOnComplete { LOG.v("meshtastic binder connected on start!") }
+                    else {
+                        Completable.complete()
+                    }.onErrorComplete()
+                }.andThen(startBluetooth(transports))
             }
             .subscribe(
                 {

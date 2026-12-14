@@ -204,8 +204,7 @@ class RoutingServiceBackendImpl @Inject constructor(
 
     override fun connectMeshtastic(config: MeshtasticConnectionConfig): Single<Boolean> {
         meshtasticBinderProvider.connectBinderAsync(config)
-        val key = context.getString(R.string.meshtastic_autoconnect)
-        return prefs.edit { prefs -> prefs[stringPreferencesKey(key)] = config.connection }
+        return scheduler.setMeshtasticConfig(config)
             .andThen(meshtasticBinderProvider.awaitConnection())
             .map {
                 LOG.v("meshtastic binder CONNECTED!")

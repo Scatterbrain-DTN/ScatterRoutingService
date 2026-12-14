@@ -1,6 +1,7 @@
 package net.ballmerlabs.uscatterbrain.scheduler
 
 import io.reactivex.Completable
+import io.reactivex.Maybe
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.internal.RouterData
@@ -25,7 +26,8 @@ interface ScatterbrainScheduler {
     fun stopDesktopServer()
     fun broadcastIdentities(identities: List<IdentityPacket>): Completable
     fun broadcastMessages(messages: List<DbMessage>): Completable
-    fun setMeshtasticConfig(config: MeshtasticConnectionConfig)
+    fun setMeshtasticConfig(config: MeshtasticConnectionConfig): Completable
+    fun getMeshtasticConfig(): Maybe<MeshtasticConnectionConfig>
     fun broadcastRouterData(data: RouterData)
     val isDiscovering: Boolean
     val isPassive: Boolean

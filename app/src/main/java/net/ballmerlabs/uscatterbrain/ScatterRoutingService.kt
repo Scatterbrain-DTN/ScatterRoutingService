@@ -731,10 +731,9 @@ class ScatterRoutingService : LifecycleService() {
         /**
          * Attempts to connect to the meshtastic app's binder interface
          */
-        override fun connectMeshtastic(config: MeshtasticConnectionConfig, callback: BoolCallback) {
+        override fun connectMeshtastic(config: MeshtasticConnectionConfig, auto: Boolean, callback: BoolCallback) {
             checkAdminPermission()
             val handle = generateNewHandle()
-            mBackend.scheduler.setMeshtasticConfig(config)
             val disp = mBackend.connectMeshtastic(config)
                 .doOnDispose { callbackHandles.remove(handle) }
                 .doFinally { callbackHandles.remove(handle) }

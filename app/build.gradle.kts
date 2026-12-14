@@ -243,6 +243,7 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.rx2)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.rxjava2.extras)
     implementation(project(":meshtastic-sdk:core"))
     implementation(project(":meshtastic-sdk:transport-tcp"))
