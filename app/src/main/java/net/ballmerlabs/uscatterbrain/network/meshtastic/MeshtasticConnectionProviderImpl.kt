@@ -24,6 +24,7 @@ import org.meshtastic.sdk.transport.ble.BleTransport
 import org.meshtastic.sdk.transport.tcp.TcpTransport
 import java.net.InetSocketAddress
 import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Provider
@@ -53,10 +54,13 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
                         .client(BleTransport(config.connection))
                 }
                 MeshtasticMode.TCP -> {
-                    log.v("building TCP meshtastic client")
-                    val url = Url(config.connection)
+                    val raw = config.connection.trim()
+                    val uri = URI(if ("://" in raw) raw else "tcp://$raw")
+                    val host = uri.host ?: throw IllegalArgumentException("invalid meshtastic host: $raw")
+                    val port = if (uri.port == -1) 4403 else uri.port
+                    log.v("building TCP meshtastic client host=$host port=$port")
                     builder.name("main")
-                        .client(TcpTransport(host = url.host, port = url.port))
+                        .client(TcpTransport(host = host, port = port))
                 }
             }
             val module = builder.build()!!
