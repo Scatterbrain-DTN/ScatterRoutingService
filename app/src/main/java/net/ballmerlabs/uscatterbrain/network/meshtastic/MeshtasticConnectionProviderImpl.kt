@@ -9,6 +9,7 @@ import io.reactivex.Observable
 import io.reactivex.Single
 import io.reactivex.subjects.BehaviorSubject
 import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
+import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceState
 import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceType
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.MeshtasticMode
@@ -77,8 +78,13 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
                             log.w("connection event: $v")
                             when(v) {
                                 ConnectionState.Disconnected -> updateDisconnected(config)
-                                ConnectionState.Connected -> updateConnected(config)
-                                else -> Unit
+                                ConnectionState.Connected -> updateConnected(config, ConnectedDeviceState.CONNECTED)
+                                ConnectionState.Disconnecting -> updateConnected(config,
+                                    ConnectedDeviceState.DISCONNECTING)
+                                is ConnectionState.Reconnecting -> updateConnected(config,
+                                    ConnectedDeviceState.RECONNECTING)
+                                is ConnectionState.Connecting -> updateConnected(config, ConnectedDeviceState.CONNECTING)
+                                else -> updateConnected(config, ConnectedDeviceState.DISCONNECTED)
                             }
                         }.doFinally {
                             log.e("getConnection() complete")
@@ -129,8 +135,8 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
     }
 
     @Synchronized
-    private fun updateConnected(conn: MeshtasticConnectionConfig) {
-        connected[conn.key()] = conn.connectedDevice()
+    private fun updateConnected(conn: MeshtasticConnectionConfig, state: ConnectedDeviceState) {
+        connected[conn.key()] = conn.connectedDevice(state)
         connectedObs.accept(connected.values.toList())
         scheduler.get().broadcastRouterData(RouterData(
             connectedDevices = true
