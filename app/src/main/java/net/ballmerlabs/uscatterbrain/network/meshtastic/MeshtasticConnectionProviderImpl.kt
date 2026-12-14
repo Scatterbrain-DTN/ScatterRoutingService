@@ -156,6 +156,14 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
         return connectedObs.map { v -> v.toList() }.firstOrError()
     }
 
+
+    override fun disconnect(): Completable {
+        return connection.getAndSet(null)?.flatMapCompletable { c ->
+            c.module().disconnect()
+        }?: Completable.complete()
+
+    }
+
     init {
         connectionUpdate.accept(connection)
         connectedObs.accept(listOf())

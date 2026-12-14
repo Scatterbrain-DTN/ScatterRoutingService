@@ -94,8 +94,13 @@ class MeshtasticRadioModuleImpl @Inject constructor(
     override fun connect(): Completable {
         return rxCompletable {
             radioClient.connect()
-        }.doOnSubscribe {
+        }
+    }
 
+
+    override fun disconnect(): Completable {
+        return rxCompletable {
+            radioClient.disconnect()
         }
     }
 

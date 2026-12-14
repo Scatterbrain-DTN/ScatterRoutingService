@@ -47,4 +47,5 @@ interface RoutingServiceBackend {
     fun connectMeshtastic(config: MeshtasticConnectionConfig): Single<Boolean>
     fun syncMeshtastic(): Completable
     fun getConnectedDevices(): Single<List<ConnectedDevice>>
+    fun disconnectMeshtastic(): Completable
 }

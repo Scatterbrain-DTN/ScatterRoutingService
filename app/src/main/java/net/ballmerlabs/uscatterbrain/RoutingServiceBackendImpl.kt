@@ -212,6 +212,11 @@ class RoutingServiceBackendImpl @Inject constructor(
             }
     }
 
+    override fun disconnectMeshtastic(): Completable {
+        return scheduler.deleteMeshtasticConfig()
+            .andThen(meshtasticBinderProvider.disconnect())
+    }
+
     override fun sendAndSignMessage(
         message: ScatterMessage,
         identity: UUID,

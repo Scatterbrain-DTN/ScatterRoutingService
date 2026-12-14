@@ -15,5 +15,6 @@ interface MeshtasticRadioModule {
     fun handlePackets(): Completable
     fun handshake(): Completable
     fun connect(): Completable
+    fun disconnect(): Completable
     fun getConnection(): Flowable<ConnectionState>
 }

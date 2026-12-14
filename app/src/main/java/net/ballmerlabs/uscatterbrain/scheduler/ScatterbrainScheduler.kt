@@ -27,6 +27,7 @@ interface ScatterbrainScheduler {
     fun broadcastIdentities(identities: List<IdentityPacket>): Completable
     fun broadcastMessages(messages: List<DbMessage>): Completable
     fun setMeshtasticConfig(config: MeshtasticConnectionConfig): Completable
+    fun deleteMeshtasticConfig(): Completable
     fun getMeshtasticConfig(): Maybe<MeshtasticConnectionConfig>
     fun broadcastRouterData(data: RouterData)
     val isDiscovering: Boolean

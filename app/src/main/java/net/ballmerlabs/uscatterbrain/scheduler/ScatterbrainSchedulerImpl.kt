@@ -289,6 +289,13 @@ class ScatterbrainSchedulerImpl @Inject constructor(
             }
     }
 
+    override fun deleteMeshtasticConfig(): Completable {
+        val key = context.getString(R.string.meshtastic_autoconnect)
+        return preferences.edit { pref ->
+            pref.remove(stringPreferencesKey(key))
+        }
+    }
+
     private fun startBluetooth(transports: Set<String?>): Completable {
         LOG.v("attempting to start bluetooth with transports: $transports")
         return if (transports.contains("bluetooth")) {
