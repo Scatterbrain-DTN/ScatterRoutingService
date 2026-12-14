@@ -47,56 +47,85 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
 
     private fun connectBinder(config: MeshtasticConnectionConfig): Observable<MeshtasticConnectionSubcomponent> {
         return Observable.defer {
-            val builder = when(config.mode) {
+            val builder = when (config.mode) {
                 MeshtasticMode.BLUETOOTH -> {
                     log.v("building BLUETOOTH meshtastic client")
                     builder.name("main")
                         .client(BleTransport(config.connection))
                 }
+
                 MeshtasticMode.TCP -> {
                     val raw = config.connection.trim()
-                    val uri = URI(if ("://" in raw) raw else "tcp://$raw")
-                    val host = uri.host ?: throw IllegalArgumentException("invalid meshtastic host: $raw")
-                    val port = if (uri.port == -1) 4403 else uri.port
-                    log.v("building TCP meshtastic client host=$host port=$port")
-                    builder.name("main")
-                        .client(TcpTransport(host = host, port = port))
+                    if (raw.isNotEmpty()) {
+                        val uri = URI(if ("://" in raw) raw else "tcp://$raw")
+                        val host = uri.host
+                            ?: throw IllegalArgumentException("invalid meshtastic host: $raw")
+                        val port = if (uri.port == -1) 4403 else uri.port
+                        log.v("building TCP meshtastic client host=$host port=$port")
+                        builder.name("main")
+                            .client(TcpTransport(host = host, port = port))
+                    } else {
+                        null
+                    }
                 }
             }
-            val module = builder.build()!!
+            val module = builder?.build()
+            if (module != null) {
 
-            Observable.just(module)
-                .flatMapSingle { v -> v.module().connect()
+                Observable.just(module)
+                    .flatMapSingle { v ->
+                        v.module().connect()
 //                    .doOnComplete {
 //                        updateConnected(config)
 //                    }
-                    .retryDelay(5, 5)
-                    .andThen(
-                        Single.just(v)
+                            .retryDelay(5, 5)
+                            .andThen(
+                                Single.just(v)
 
-                    ) }
-                .mergeWith(module.module().handlePackets())
-                .mergeWith(
-                    module.module().getConnection()
-                        .doOnNext { v ->
-                            log.w("connection event: $v")
-                            when(v) {
-                                ConnectionState.Disconnected -> updateDisconnected(config)
-                                ConnectionState.Connected -> updateConnected(config, ConnectedDeviceState.CONNECTED)
-                                ConnectionState.Disconnecting -> updateConnected(config,
-                                    ConnectedDeviceState.DISCONNECTING)
-                                is ConnectionState.Reconnecting -> updateConnected(config,
-                                    ConnectedDeviceState.RECONNECTING)
-                                is ConnectionState.Connecting -> updateConnected(config, ConnectedDeviceState.CONNECTING)
-                                else -> updateConnected(config, ConnectedDeviceState.DISCONNECTED)
-                            }
-                        }.doFinally {
-                            log.e("getConnection() complete")
-                        }.ignoreElements()
-                )
-                .doFinally {
-                    updateDisconnected(config)
-                }
+                            )
+                    }
+                    .mergeWith(module.module().handlePackets())
+                    .mergeWith(
+                        module.module().getConnection()
+                            .doOnNext { v ->
+                                log.w("connection event: $v")
+                                when (v) {
+                                    ConnectionState.Disconnected -> updateDisconnected(config)
+                                    ConnectionState.Connected -> updateConnected(
+                                        config,
+                                        ConnectedDeviceState.CONNECTED
+                                    )
+
+                                    ConnectionState.Disconnecting -> updateConnected(
+                                        config,
+                                        ConnectedDeviceState.DISCONNECTING
+                                    )
+
+                                    is ConnectionState.Reconnecting -> updateConnected(
+                                        config,
+                                        ConnectedDeviceState.RECONNECTING
+                                    )
+
+                                    is ConnectionState.Connecting -> updateConnected(
+                                        config,
+                                        ConnectedDeviceState.CONNECTING
+                                    )
+
+                                    else -> updateConnected(
+                                        config,
+                                        ConnectedDeviceState.DISCONNECTED
+                                    )
+                                }
+                            }.doFinally {
+                                log.e("getConnection() complete")
+                            }.ignoreElements()
+                    )
+                    .doFinally {
+                        updateDisconnected(config)
+                    }
+            } else {
+                Observable.empty()
+            }
         }
     }
 

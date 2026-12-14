@@ -754,7 +754,7 @@ class ScatterRoutingService : LifecycleService() {
                 .doFinally { callbackHandles.remove(handle) }
                 .subscribe(
                     { res -> callback.onResult(res) },
-                    { err -> callback.onError(err.message) }
+                    { err -> callback.onError(err.message?:err.toString()) }
                 )
 
             callbackHandles[handle] = Callback(callingPackageName, disp)
