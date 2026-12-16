@@ -199,6 +199,7 @@ class ScatterRoutingService : LifecycleService() {
         @RequiresApi(api = Build.VERSION_CODES.P)
         @Throws(UnauthorizedException::class)
         override fun sendAndSignMessage(message: ScatterMessage, identity: ParcelUuid) {
+            checkAccessPermission()
             mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName).blockingAwait()
         }
 
