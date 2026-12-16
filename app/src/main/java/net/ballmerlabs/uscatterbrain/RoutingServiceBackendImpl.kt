@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.RemoteException
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.akaita.java.rxjava2debug.extensions.RxJavaAssemblyException
 import com.goterl.lazysodium.interfaces.Sign
 import com.sun.jna.Pointer
@@ -180,8 +179,26 @@ class RoutingServiceBackendImpl @Inject constructor(
         callingPackageName: String,
     ): Single<ByteArray> {
         return datastore.getACLs(identity)
-            .flatMapObservable { Observable.fromIterable(it) }
-            .flatMapCompletable { acl -> verifyCallingSig(acl, callingPackageName) }
+            .flatMapObservable { v ->
+                if (v.isEmpty()) {
+                    Observable.error(SecurityException("no acls"))
+                } else {
+                    Observable.fromIterable(v)
+                }
+            }
+            .flatMapSingle { acl ->
+                verifyCallingSig(acl, callingPackageName)
+                    .toSingleDefault(true)
+                    .onErrorReturnItem(false)
+            }
+            .any { v -> v }
+            .flatMapCompletable { v ->
+                if (v) {
+                    Completable.complete()
+                } else {
+                    Completable.error(SecurityException("acl failed"))
+                }
+            }
             .andThen(
                 datastore.getIdentityKey(identity)
                     .map { keypair ->
@@ -223,8 +240,26 @@ class RoutingServiceBackendImpl @Inject constructor(
         callingPackageName: String,
     ): Completable {
         return datastore.getACLs(identity)
-            .flatMapObservable { Observable.fromIterable(it) }
-            .flatMapCompletable { acl -> verifyCallingSig(acl, callingPackageName) }
+            .flatMapObservable { v ->
+                if (v.isEmpty()) {
+                    Observable.error(SecurityException("no acls"))
+                } else {
+                    Observable.fromIterable(v)
+                }
+            }
+            .flatMapSingle { acl ->
+                verifyCallingSig(acl, callingPackageName)
+                    .toSingleDefault(true)
+                    .onErrorReturnItem(false)
+            }
+            .any { v -> v }
+            .flatMapCompletable { v ->
+                if (v) {
+                    Completable.complete()
+                } else {
+                    Completable.error(SecurityException("acl failed"))
+                }
+            }
             .andThen(
                 datastore.insertAndHashFileFromApi(
                     message,
@@ -244,8 +279,26 @@ class RoutingServiceBackendImpl @Inject constructor(
         callingPackageName: String,
     ): Completable {
         return datastore.getACLs(identity)
-            .flatMapObservable { Observable.fromIterable(it) }
-            .flatMapCompletable { acl -> verifyCallingSig(acl, callingPackageName) }
+            .flatMapObservable { v ->
+                if (v.isEmpty()) {
+                    Observable.error(SecurityException("no acls"))
+                } else {
+                    Observable.fromIterable(v)
+                }
+            }
+            .flatMapSingle { acl ->
+                verifyCallingSig(acl, callingPackageName)
+                    .toSingleDefault(true)
+                    .onErrorReturnItem(false)
+            }
+            .any { v -> v }
+            .flatMapCompletable { v ->
+                if (v) {
+                    Completable.complete()
+                } else {
+                    Completable.error(SecurityException("acl failed"))
+                }
+            }
             .andThen(
                 Observable.fromIterable(messages)
                     .flatMapCompletable { message ->
