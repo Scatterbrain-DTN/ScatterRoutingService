@@ -186,6 +186,7 @@ class ScatterRoutingService : LifecycleService() {
          * identity does not exist
          */
         override fun signDataDetached(data: ByteArray, identity: ParcelUuid): ByteArray {
+            checkAccessPermission()
             return mBackend.signDataDetached(data, identity.uuid, callingPackageName).blockingGet()
         }
 
