@@ -18,6 +18,7 @@ import net.ballmerlabs.scatterbrainsdk.PairingStage
 import net.ballmerlabs.scatterbrainsdk.PairingState
 import net.ballmerlabs.scatterbrainsdk.ScatterbrainApi
 import net.ballmerlabs.scatterbrainsdk.ScatterbrainBroadcastReceiver
+import net.ballmerlabs.scatterproto.MessageValidationException
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
@@ -261,7 +262,11 @@ class DesktopApiServerImpl @Inject constructor(
                         .flatMapCompletable { session ->
                         session.session().parseTypePrefix(s.socket.getInputStream(), scheduler)
                             .repeat()
-                            .retry()
+                            .retry { p -> when(p) {
+                                is SecurityException -> true
+                                is MessageValidationException -> true
+                                else -> false
+                            } }
                             .flatMapCompletable { v ->
                                 LOG.v("got packet type ${v.type}")
                                 when (v.type) {
