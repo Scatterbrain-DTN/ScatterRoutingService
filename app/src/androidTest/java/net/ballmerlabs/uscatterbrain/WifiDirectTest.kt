@@ -17,6 +17,7 @@ import com.google.firebase.FirebaseApp
 import com.polidea.rxandroidble2.internal.RxBleLog
 import com.polidea.rxandroidble2.internal.operations.TimeoutConfiguration
 import io.reactivex.Completable
+import io.reactivex.Maybe
 import io.reactivex.plugins.RxJavaPlugins
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
@@ -93,8 +94,16 @@ class WifiDirectTest {
                     return true
                 }
 
-                override fun setMeshtasticConfig(config: MeshtasticConnectionConfig) {
+                override fun deleteMeshtasticConfig(): Completable {
+                    TODO("Not yet implemented")
+                }
 
+                override fun getMeshtasticConfig(): Maybe<MeshtasticConnectionConfig> {
+                    TODO("Not yet implemented")
+                }
+
+                override fun setMeshtasticConfig(config: MeshtasticConnectionConfig): Completable {
+                    TODO("Not yet implemented")
                 }
 
                 override fun pauseScan() {

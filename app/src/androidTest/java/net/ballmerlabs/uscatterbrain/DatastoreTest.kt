@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.protobuf.ByteString
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
+import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.plugins.RxJavaPlugins
 import io.reactivex.schedulers.Schedulers
@@ -102,6 +103,14 @@ class DatastoreTest {
 
                 }
 
+                override fun deleteMeshtasticConfig(): Completable {
+                    return Completable.complete()
+                }
+
+                override fun getMeshtasticConfig(): Maybe<MeshtasticConnectionConfig> {
+                    return Maybe.empty()
+                }
+
                 override fun stop(): Boolean {
                     return true
                 }
@@ -130,10 +139,9 @@ class DatastoreTest {
 
                 }
 
-                override fun setMeshtasticConfig(config: MeshtasticConnectionConfig) {
-
+                override fun setMeshtasticConfig(config: MeshtasticConnectionConfig): Completable {
+                    return Completable.complete()
                 }
-
                 override fun authorizeDesktop(
                     fingerprint: ByteArray,
                     authorize: Boolean,

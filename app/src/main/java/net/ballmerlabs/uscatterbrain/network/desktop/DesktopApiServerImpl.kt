@@ -12,6 +12,7 @@ import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.disposables.Disposable
 import io.reactivex.subjects.BehaviorSubject
+import io.reactivex.subjects.PublishSubject
 import kotlinx.collections.immutable.toImmutableList
 import net.ballmerlabs.scatterbrainsdk.PairingStage
 import net.ballmerlabs.scatterbrainsdk.PairingState
@@ -63,7 +64,7 @@ class DesktopApiServerImpl @Inject constructor(
 
     private val LOG by scatterLog()
     private val serveDisposable = AtomicReference<Disposable?>(null)
-    private val ackSubject = BehaviorSubject.create<Pair<ByteArray, Boolean>>()
+    private val ackSubject = PublishSubject.create<Pair<ByteArray, Boolean>>()
     private val sessions = ConcurrentHashMap<String, DesktopSession>()
     private val networkCallback = object : NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
@@ -173,8 +174,8 @@ class DesktopApiServerImpl @Inject constructor(
         message: PairingSynAck,
         session: DesktopSession,
     ): Completable {
-        return ackSubject.takeUntil { v -> v.first.contentEquals(session.fingerprint) }
-            .flatMapSingle { v ->
+        return ackSubject.filter { v -> v.first.contentEquals(session.fingerprint) }.firstOrError()
+            .flatMap { v ->
                 LOG.v("updating paired: ${v.second} ${session.db.name}")
                 session.db.paired = v.second
                 val c = if (v.second) {
