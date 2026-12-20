@@ -1127,6 +1127,8 @@ class DatastoreTest {
         } finally {
             migrated.close()
             ctx.deleteDatabase(dbName)
+            // static: left set, every later ScatterbrainDatastoreImpl in this process starts an async rebuild
+            Migrate30.pending = false
         }
     }
 }
