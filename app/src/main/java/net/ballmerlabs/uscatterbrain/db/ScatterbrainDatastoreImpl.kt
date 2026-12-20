@@ -48,6 +48,7 @@ import net.ballmerlabs.uscatterbrain.db.entities.Keys
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleInsertCond
 import net.ballmerlabs.uscatterbrain.db.entities.Metrics
+import net.ballmerlabs.uscatterbrain.db.migration.Migrate30
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.LeState
 import net.ballmerlabs.uscatterbrain.network.desktop.Broadcaster
@@ -1827,6 +1828,13 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                 { packages -> cachedPackages.addAll(packages) },
                 { err -> LOG.e("failed to initialize package cache: $err") }
             )
+
+        if (Migrate30.pending) {
+            disposable.add(rebuildMerkle().subscribe(
+                { LOG.v("Migrate30 rebuilt merkle") },
+                { err -> LOG.e("Migrate30 failed to rebuild merkle") }
+            ))
+        }
 
         rehashWait.onNext(false)
         disposable.add(d)

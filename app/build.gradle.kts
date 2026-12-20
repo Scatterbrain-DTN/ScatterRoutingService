@@ -77,6 +77,10 @@ android {
         getByName("main") {
             java.srcDirs(files("$projectDir/schemas"))
         }
+        getByName("androidTest") {
+            // MigrationTestHelper loads exported schemas from test assets
+            assets.srcDirs(files("$projectDir/schemas"))
+        }
     }
 
     useLibrary("android.test.base")

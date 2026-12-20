@@ -32,6 +32,7 @@ import net.ballmerlabs.uscatterbrain.db.entities.HashlessScatterMessage
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
 import net.ballmerlabs.uscatterbrain.db.entities.bit
 import net.ballmerlabs.uscatterbrain.db.getGlobalHash
+import net.ballmerlabs.uscatterbrain.db.migration.Migrate30
 import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.MockAdvertiser
 import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.MockLeState
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
@@ -44,6 +45,8 @@ import okio.ByteString.Companion.decodeHex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +57,7 @@ import java.util.BitSet
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.TimeoutException
+import kotlin.concurrent.withLock
 
 @RunWith(AndroidJUnit4ClassRunner::class)
 class DatastoreTest {
@@ -1058,5 +1062,71 @@ class DatastoreTest {
 
         val messages2 = datastore.getApiMessages("com.fmef").blockingGet()
         assertEquals(size, messages2.size)
+    }
+
+    /**
+     * Migrate30 (29 -> 30): bundles is recreated with key/depth, old tree rows are dropped,
+     * messages survive with their bundle link cleared, and the rebuild flag is raised.
+     * Then the migrated database must accept Patricia inserts and produce the old tree's root hash.
+     */
+    @Test
+    fun migrate29To30() {
+        val dbName = "migration-test-30"
+        ctx.deleteDatabase(dbName)
+        val keys = listOf(testKey(), testKey(5), testKey(0, 7))
+
+        helper.createDatabase(dbName, 29).use { db ->
+            // a fake old-style tree: root (1) -> child (2)
+            db.execSQL("INSERT INTO bundles (id, hash, childOne, childTwo) VALUES (1, ?, 2, NULL)", arrayOf<Any?>(ByteArray(16)))
+            db.execSQL("INSERT INTO bundles (id, hash, childOne, childTwo) VALUES (2, ?, NULL, NULL)", arrayOf<Any?>(ByteArray(16)))
+            for ((i, k) in keys.withIndex()) {
+                db.execSQL(
+                    "INSERT INTO globalhash (globalhash, filePath, uuid) VALUES (?, ?, ?)",
+                    arrayOf<Any?>(k, "/dev/null/$i", UUID.randomUUID().toString())
+                )
+                db.execSQL(
+                    "INSERT INTO messages (body, application, sig, sessionid, extension, userFilename, " +
+                            "mimeType, sendDate, receiveDate, fileGlobalHash, bundle) " +
+                            "VALUES (NULL, 'test', NULL, 0, '', 'f$i', 'application/octet-stream', 0, 0, ?, 2)",
+                    arrayOf<Any?>(k)
+                )
+            }
+        }
+
+        Migrate30.pending = false
+        // validates the result against schemas/30.json
+        helper.runMigrationsAndValidate(dbName, 30, true, Migrate30()).use { db ->
+            db.query("SELECT COUNT(*) FROM bundles").use { c ->
+                c.moveToFirst()
+                assertEquals(0, c.getInt(0))
+            }
+            db.query("SELECT bundle FROM messages").use { c ->
+                assertEquals(keys.size, c.count)
+                while (c.moveToNext()) assertTrue(c.isNull(0))
+            }
+        }
+        assertTrue(Migrate30.pending)
+
+        // the migrated database works with the new trie code
+        val migrated = Room.databaseBuilder(ctx, Datastore::class.java, dbName)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .addMigrations(Migrate30())
+            .build()
+        try {
+            val dao = migrated.merkleDao()
+            assertNull(dao.getRootSync())
+            dao.getLock().withLock {
+                for (m in dao.getMessagesLimitOffset(64, 0)) {
+                    dao.insert(m.fileGlobalHash, m.messageID!!)
+                }
+            }
+            val root = dao.getRootSync()
+            assertNotNull(root)
+            assertEquals(0, root!!.depth)
+            assertEquals(oldTreeHash(keys).toList(), root.hash!!.toList())
+        } finally {
+            migrated.close()
+            ctx.deleteDatabase(dbName)
+        }
     }
 }

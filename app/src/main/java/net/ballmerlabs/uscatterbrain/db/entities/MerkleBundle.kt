@@ -50,7 +50,7 @@ data class MerkleBundle(
     var childOne: Long? = null,
     var childTwo: Long? = null,
     val key: ByteArray = byteArrayOf(),
-    val depth: Int = -1,
+    val depth: Int = 0,
     @ColumnInfo(defaultValue = "0")
     val text: Boolean = false,
     val application: String? = null,
