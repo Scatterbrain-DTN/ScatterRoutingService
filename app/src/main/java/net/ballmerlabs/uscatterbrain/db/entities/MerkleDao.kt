@@ -270,7 +270,7 @@ abstract class MerkleDao {
             UNION ALL
             SELECT childTwo, pos + 1 FROM bundles, parent WHERE parent.ids = bundles.id
        ) SELECT ids FROM parent INNER JOIN bundles ON bundles.id = ids
-        WHERE pos = (SELECT pos FROM parent ORDER BY pos ASC LIMIT 1) AND hash IS NULL AND dirty = 'f'
+        WHERE pos = (SELECT pos FROM parent ORDER BY pos ASC LIMIT 1) AND hash IS NULL AND dirty = '0'
     """
     )
     abstract fun getDirtyNodes(root: Long): Single<List<Long>>
@@ -645,10 +645,10 @@ abstract class MerkleDao {
     @Query("SELECT * FROM bundles WHERE id = (SELECT childTwo from bundles WHERE id = :id)")
     abstract fun getChildTwo(id: Long): MerkleBundle?
 
-    @Query("SELECT * FROM bundles WHERE dirty = 't'")
+    @Query("SELECT * FROM bundles WHERE dirty = '1'")
     abstract fun getDirty(): Single<List<MerkleBundle>>
 
-    @Query("UPDATE bundles SET hash = :hash, children = :size, dirty = 'f' WHERE id = :id")
+    @Query("UPDATE bundles SET hash = :hash, children = :size, dirty = '0' WHERE id = :id")
     abstract fun updateBundleHash(hash: ByteArray, id: Long, size: Long)
 
     @Query("SELECT * FROM bundles")
