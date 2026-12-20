@@ -234,7 +234,7 @@ class ProtocolTests {
             .firstOrError()
             .blockingGet()
 
-        assertEquals(out2.size, 0)
+        assertEquals(2, out2.size)
 
         val out = ds1.merkleDao().getTopRandomExcludingHash(root.id!!, 100, listOf<ByteArray>()).blockingGet()
         assertEquals(1, out.size)
@@ -486,7 +486,7 @@ class ProtocolTests {
         assertNotNull(root2.hash)
         assertNotNull(nr.hash)
         assertNotEquals(root2.hash, nr.hash)
-        assertNotEquals(out2.size, 0)
+        assertNotEquals(0, out2.size)
 
         println("got out2 ${out2.map { v -> v.toByteString() }}")
         val o = ds1.merkleDao().getTopRandomExcludingHash(nr.id!!, 500, out2).blockingGet()

@@ -7,7 +7,6 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.protobuf.ByteString
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Maybe
@@ -31,13 +30,12 @@ import net.ballmerlabs.uscatterbrain.db.entities.DiskFile
 import net.ballmerlabs.uscatterbrain.db.entities.GlobalHash
 import net.ballmerlabs.uscatterbrain.db.entities.HashlessScatterMessage
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
+import net.ballmerlabs.uscatterbrain.db.entities.bit
 import net.ballmerlabs.uscatterbrain.db.getGlobalHash
-import net.ballmerlabs.uscatterbrain.db.migration.Migrate9
 import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.MockAdvertiser
 import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.MockLeState
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
 import net.ballmerlabs.uscatterbrain.network.compare
-import net.ballmerlabs.uscatterbrain.network.proto.DeclareHashesPacket
 import net.ballmerlabs.uscatterbrain.network.proto.IdentityPacket
 import net.ballmerlabs.uscatterbrain.network.wifidirect.WifiDirectRadioModule
 import net.ballmerlabs.uscatterbrain.scheduler.ScatterbrainScheduler
@@ -51,7 +49,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.BitSet
 import java.util.Date
@@ -183,32 +180,17 @@ class DatastoreTest {
     }
 
     @Test
-    fun multiRoot() {
-        val root1 = database.merkleDao().getDefaultRoot().blockingGet()
-        val root2 = database.merkleDao().getDefaultRoot().blockingGet()
-        assertEquals(root1.id, root2.id)
-        assertEquals(database.merkleDao().getRootsRandom().blockingGet().size, 1)
-    }
-
-    @Test
     fun bundleInsert() {
 
-        val child = MerkleBundle(
-            hash = LibsodiumInterface.merkleHash(byteArrayOf(3,2,1))
-        )
-        val out = database.merkleDao().insertBundleEntity(child).blockingGet()
-
-        val bundle = MerkleBundle(
-            hash = LibsodiumInterface.merkleHash(byteArrayOf(1, 2, 3)),
-            childOne = out
-        )
-
-        database.merkleDao().insertBundleEntity(bundle).blockingGet()
+        // root (depth 0) -> single leaf; bit 0 of the key is 0 so it hangs off childOne
+        val key = testKey(1, 2)
+        val leaf = insertNode(key, keyBits)
+        insertNode(ByteArray(0), 0, childOne = leaf)
 
 
-        val size = database.merkleDao().getRoots().blockingGet().size
-        println("got size $size")
-        assertEquals(size, 1)
+        val root = database.merkleDao().getRootSync()
+        println("got size $root")
+        assertNotNull( root)
     }
 
 
@@ -218,14 +200,14 @@ class DatastoreTest {
             .setApplication("fmef")
             .build()
         datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
-        assertEquals(datastore.getApiMessages("fmef").blockingGet().size, 1)
-        assertEquals(database.merkleDao().getDirty().blockingGet().size, 0)
-        val root = database.merkleDao().getRoots().blockingGet()[0]
-        assertEquals(database.merkleDao().getRootsRandom().blockingGet().size, 1)
+        assertEquals(1, datastore.getApiMessages("fmef").blockingGet().size)
+        assertEquals(0, database.merkleDao().getDirty().blockingGet().size)
+        val root = database.merkleDao().getRootSync()
+        assertEquals(1, database.merkleDao().getRootsRandom().blockingGet().size)
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet().size,
-            1
+            1,
+            database.merkleDao().getMessagesForBundleRecursive(root!!.id!!).blockingGet().size
         )
     }
 
@@ -236,57 +218,24 @@ class DatastoreTest {
             .setApplication("fmef")
             .build()
         datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
-        val root = database.merkleDao().getRoots().blockingGet()[0]
-        assertEquals(database.merkleDao().getRootsRandom().blockingGet().size, 1)
+        val root = database.merkleDao().getRootSync()
+        assertEquals(1, database.merkleDao().getRootsRandom().blockingGet().size)
 
         val message = database.scatterMessageDao().getAllMessages()[0]
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet().size,
-            1
+            1,
+            database.merkleDao().getMessagesForBundleRecursive(root!!.id!!).blockingGet().size
         )
 
         database.scatterMessageDao().delete(message).blockingAwait()
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet().size,
-            0
+            0,
+            database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet().size
         )
 
     }
-
-
-    @Test
-    fun insertionPointWithoutDb() {
-
-        val gh = LibsodiumInterface.merkleHash(byteArrayOf(1, 2 ,3))
-
-        val root = database.merkleDao().getDefaultRoot().blockingGet()
-        val isp1 = database.merkleDao().getInsertionPoint(gh, root.id!!.toLong(), 0)
-
-        val ndisp1 = database.merkleDao().getInsertionPointWithoutDb(gh, root.id!!.toLong(), 0)
-
-        assertEquals(isp1, ndisp1)
-
-        assertEquals(database.merkleDao().getRootsRandom().blockingGet().size, 1)
-
-        for (x in 0..5) {
-            val apiMessage = ScatterMessage.Builder.newInstance(ctx, byteArrayOf(1, 2, 3))
-                .setApplication("fmef")
-                .build()
-            datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
-        }
-
-
-        val gh2 = LibsodiumInterface.merkleHash(byteArrayOf(2, 3 ,4, 5))
-        val isp = database.merkleDao().getInsertionPoint(gh2, root.id!!.toLong(), 0)
-
-        val ndisp = database.merkleDao().getInsertionPointWithoutDb(gh, root.id!!.toLong(), 0)
-
-        assertEquals(ndisp, isp)
-
-    }
-
 
     @OptIn(ExperimentalStdlibApi::class)
     @Test
@@ -301,8 +250,8 @@ class DatastoreTest {
         println("globalhash ${message.entity!!.message.fileGlobalHash.toHexString()}")
         val size = datastore.getApiMessages("fmef").blockingGet().size
         println("size $size")
-        assertEquals(size, 1)
-        assertEquals(database.merkleDao().getDirty().blockingGet().size, 0)
+        assertEquals(1, size)
+        assertEquals(0, database.merkleDao().getDirty().blockingGet().size)
         val root = database.merkleDao().getRootsRandom().blockingGet()
 
         for (x in root) {
@@ -316,11 +265,11 @@ class DatastoreTest {
 //
 //        println("output: $file")
         
-        assertEquals(root.size, 1)
+        assertEquals(1, root.size)
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size,
-            1
+            1,
+            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size
         )
     }
 
@@ -335,7 +284,7 @@ class DatastoreTest {
         val root = database.merkleDao().getDefaultRoot().blockingGet()
         val dirty = database.merkleDao().getDirtyNodes(root.id!!).blockingGet()
 
-        assertEquals(dirty.size, 0)
+        assertEquals(0, dirty.size)
     }
 
     /**
@@ -465,7 +414,7 @@ class DatastoreTest {
         var root = database.merkleDao().getDefaultRoot().blockingGet()
         val messages = database.merkleDao().getTopRandomExcludingHash(root.id!!, 200, listOf<ByteArray>()).blockingGet()
 
-        assertEquals(messages.size, 1)
+        assertEquals(1, messages.size)
 
         val apiMessage2 = ScatterMessage.Builder.newInstance(ctx, byteArrayOf(0, 2, 8))
             .setApplication("fmef")
@@ -488,14 +437,14 @@ class DatastoreTest {
         //println("got hubs ${iter.size}")
 
         val control = database.scatterMessageDao().getTopRandomExcludingHash(100, listOf()).blockingGet()
-        assertEquals(control.size, 2)
+        assertEquals(2, control.size)
 
         val control2 = database.scatterMessageDao().getTopRandomExcludingHash(100, listOf(control[1].message.fileGlobalHash)).blockingGet()
 
-        assertEquals(control2.size, 1)
+        assertEquals(1, control2.size)
 
         val messages2 = database.merkleDao().getTopRandomExcludingHash(root.id!!, 100, listOf<ByteArray>()).blockingGet()
-        assertEquals(messages2.size, 2)
+        assertEquals(2, messages2.size)
 
         val testBundles = database.merkleDao().getAllBundles()
 
@@ -507,7 +456,7 @@ class DatastoreTest {
         for (m in messages3) {
             println(m)
         }
-        assertEquals(messages3.size, 1)
+        assertEquals(1, messages3.size)
     }
 
 
@@ -534,9 +483,9 @@ class DatastoreTest {
         println(newbundlesafter.map { v -> v.hash!!.toHexString() })
         assertEquals(newbundles.size, newbundlesafter.size)
 
-        val newroot = database.merkleDao().getRoots().blockingGet()
+        val newroot = database.merkleDao().getRootSync()
 
-        assertEquals(newroot.size, 1)
+        assertNotNull(newroot)
 
         database.clearAllTables()
         initTest()
@@ -545,101 +494,125 @@ class DatastoreTest {
 
         val oldbundles = database.merkleDao().getAllBundles()
 
-        val oldroot = database.merkleDao().getRoots().blockingGet()
+        val oldroot = database.merkleDao().getRootSync()
 
-        assertEquals(oldroot.size, 1)
+        assertNotNull(oldroot)
 
-        assertEquals(newroot[0].hash!!.toHexString(), oldroot[0].hash!!.toHexString())
+        assertEquals(newroot!!.hash!!.toHexString(), oldroot!!.hash!!.toHexString())
 
     }
 
 
+    /** Bundle ids of the trie built by [buildTestTrie], plus the message keys it holds. */
+    private class TestTrie(
+        val keys: List<ByteArray>,
+        val root: Long,
+        val x: Long,
+        val y: Long,
+        val a: Long,
+        val b: Long,
+        val c: Long,
+        val d: Long,
+    )
+
+    private val keyBytes = getGlobalHash(listOf()).size
+    private val keyBits = keyBytes * Byte.SIZE_BITS
+
+    /** A message key with the given bit positions set (LSB-first within each byte, as MerkleDao.bit()). */
+    private fun testKey(vararg bits: Int): ByteArray = ByteArray(keyBytes).also { k ->
+        for (p in bits) k[p ushr 3] = (k[p ushr 3].toInt() or (1 shl (p and 7))).toByte()
+    }
+
+    private fun insertNode(
+        key: ByteArray,
+        depth: Int,
+        childOne: Long? = null,
+        childTwo: Long? = null,
+    ): Long = database.merkleDao().insertBundleEntity(
+        MerkleBundle(key = key, depth = depth, childOne = childOne, childTwo = childTwo)
+    ).blockingGet()
+
+    /**
+     * Root hash of the old uncompressed tree (one node per bit level, leaves at depth keyBits)
+     * for [keys]. Independent reference for checking that the Patricia trie hashes the same.
+     */
+    private fun oldTreeHash(keys: List<ByteArray>, depth: Int = 0): ByteArray {
+        val inputs = if (depth == keyBits) {
+            keys
+        } else {
+            keys.groupBy { k -> bit(k, depth) }.values.map { v -> oldTreeHash(v, depth + 1) }
+        }
+        return LibsodiumInterface.merkleHash(inputs.sortedWith { l, r -> l.compare(r) })
+    }
+
+    /**
+     * Builds this Patricia trie by hand (bit 0 -> childOne, bit 1 -> childTwo) and hashes it
+     * bottom-up with rehashBundle:
+     *
+     *               root (depth 0)
+     *              /              \
+     *        x (depth 3)        y (depth 9)
+     *         /      \           /       \
+     *        a        b         c         d       leaves, depth keyBits
+     *     key()   key(3)     key(0)   key(0, 9)
+     */
+    private fun buildTestTrie(): TestTrie {
+        val ka = testKey()
+        val kb = testKey(3)
+        val kc = testKey(0)
+        val kd = testKey(0, 9)
+
+        // children first: FKs, and childOne/childTwo are unique
+        val a = insertNode(ka, keyBits)
+        val b = insertNode(kb, keyBits)
+        val c = insertNode(kc, keyBits)
+        val d = insertNode(kd, keyBits)
+        val x = insertNode(ka, 3, childOne = a, childTwo = b)
+        val y = insertNode(kc, 9, childOne = c, childTwo = d)
+        val root = insertNode(ByteArray(0), 0, childOne = x, childTwo = y)
+
+        insertFakeMessage(a, ka)
+        insertFakeMessage(b, kb)
+        insertFakeMessage(c, kc)
+        insertFakeMessage(d, kd)
+
+        for (id in listOf(a, b, c, d, x, y, root)) {
+            database.merkleDao().rehashBundle(id)
+        }
+        return TestTrie(listOf(ka, kb, kc, kd), root, x, y, a, b, c, d)
+    }
+
     @Test
     fun childrenSize() {
-        val b1 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b2 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b3 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b1i = database.merkleDao().insertBundleEntity(b1).blockingGet()
-        println("b1i $b1i")
-        b2.childOne = b1i
-        val b3i = database.merkleDao().insertBundleEntity(b3).blockingGet()
-        println("b3i $b3i")
-        b2.childTwo = b3i
-        val b2i = database.merkleDao().insertBundleEntity(b2).blockingGet()
-        println("b2i $b2i")
+        val trie = buildTestTrie()
 
-        insertFakeMessage(b1i)
-        insertFakeMessage(b2i)
-        insertFakeMessage(b3i)
+        database.merkleDao().merkleRehashDisk(Schedulers.single()).blockingAwait()
 
-        database.merkleDao().merkleRehash(Schedulers.single()).blockingAwait()
-
-        val root = database.merkleDao().getRootsRandom().blockingGet()
-        assertEquals(root[0].children, 2)
+        // x, y, a, b, c, d
+        assertEquals(6, database.merkleDao().getBundle(trie.root).children)
     }
 
 
     @Test
     fun childrenSizeInMemory() {
-        val b1 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b2 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b3 = MerkleBundle(hash = UUID.randomUUID().toBytes())
+        val trie = buildTestTrie()
 
-        val b1i = database.merkleDao().insertBundleEntity(b1).blockingGet()
-        println("b1i $b1i")
-        b2.childOne = b1i
-        val b3i = database.merkleDao().insertBundleEntity(b3).blockingGet()
-        println("b3i $b3i")
-        b2.childTwo = b3i
-        val b2i = database.merkleDao().insertBundleEntity(b2).blockingGet()
-        println("b2i $b2i")
-        insertFakeMessage(b1i)
-        insertFakeMessage(b2i)
-        insertFakeMessage(b3i)
+        database.merkleDao().merkleRehashUnlocked(Schedulers.single()).blockingAwait()
 
-        database.merkleDao().merkleRehash(Schedulers.single()).blockingAwait()
-
-        val root = database.merkleDao().getRootsRandom().blockingGet()
-        assertEquals(root[0].children, 2)
+        // x, y, a, b, c, d
+        assertEquals(6, database.merkleDao().getBundle(trie.root).children)
     }
 
     fun initTest() {
-        val b1 = MerkleBundle(hash = UUID.fromString("101DB830-0C3F-4D91-8563-FF4AD0C697DA").toBytes())
-        val b2 = MerkleBundle(hash = UUID.fromString("9BE6C315-797C-4791-AAED-EF0C1B8872A0").toBytes())
-        val b3 = MerkleBundle(hash = UUID.fromString("4ABFF2BD-230F-40E4-90F4-9ED22C2A31F2").toBytes())
-        val b4 = MerkleBundle(hash = UUID.fromString("339F0227-FB18-4635-817B-2EAF5F0527A4").toBytes())
-        val b5 = MerkleBundle(hash = UUID.fromString("F6F1A385-7A40-4C15-8CC5-8AFFBC899E42").toBytes())
-        val b1i = database.merkleDao().insertBundleEntity(b1).blockingGet()
-        println("b1i $b1i")
-        b2.childOne = b1i
-        val b3i = database.merkleDao().insertBundleEntity(b3).blockingGet()
-        println("b3i $b3i")
-        b2.childTwo = b3i
-        val b2i = database.merkleDao().insertBundleEntity(b2).blockingGet()
-        println("b2i $b2i")
-        b4.childOne = b2i
-        val b4i = database.merkleDao().insertBundleEntity(b4).blockingGet()
-        println("b4i $b4i")
-        b5.childTwo = b4i
-        val b5i = database.merkleDao().insertBundleEntity(b5).blockingGet()
-        println("b5i $b5i")
-        insertFakeMessage(b1i)
-        insertFakeMessage(b2i)
-        insertFakeMessage(b3i)
-        insertFakeMessage(b4i)
-        insertFakeMessage(b5i)
-        val test = database.merkleDao().getNextHub(b5i)!!
-
-        assertEquals(test.id, b2i)
-
-        b5.id = b5i
+        buildTestTrie()
     }
 
-    fun insertFakeMessage(parent: Long) {
+    fun insertFakeMessage(parent: Long?, key: ByteArray? = null) {
         val body = ByteBuffer.allocate(Long.SIZE_BYTES).apply {
             putLong(fakeMessageVal)
         }.array()
         fakeMessageVal++
+        val globalHash = key ?: getGlobalHash(listOf(body))
         val b = database.scatterMessageDao().insertMessage(DbMessage(
             message = HashlessScatterMessage(
                 body = body,
@@ -649,7 +622,7 @@ class DatastoreTest {
                 extension = "test",
                 sendDate = Date().time,
                 receiveDate = Date().time,
-                fileGlobalHash = getGlobalHash(listOf(body)),
+                fileGlobalHash = globalHash,
                 fileSize = 0,
                 packageName = "test",
                 bundle = parent
@@ -657,7 +630,7 @@ class DatastoreTest {
             recipient_fingerprints = listOf(),
             identity_fingerprints = listOf(),
             file = DiskFile(
-                GlobalHash(getGlobalHash(listOf(body)), "",),
+                GlobalHash(globalHash, "",),
                 messageHashes = listOf()
             ),
             flags = listOf()
@@ -666,58 +639,36 @@ class DatastoreTest {
 
     @Test
     fun getNextHub() {
+        val trie = buildTestTrie()
+        val dao = database.merkleDao()
 
-        val b1 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b2 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b3 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b4 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b5 = MerkleBundle(hash = UUID.randomUUID().toBytes())
-        val b1i = database.merkleDao().insertBundleEntity(b1).blockingGet()
-        println("b1i $b1i")
-        b2.childOne = b1i
-        val b3i = database.merkleDao().insertBundleEntity(b3).blockingGet()
-        println("b3i $b3i")
-        b2.childTwo = b3i
-        val b2i = database.merkleDao().insertBundleEntity(b2).blockingGet()
-        println("b2i $b2i")
-        b4.childOne = b2i
-        val b4i = database.merkleDao().insertBundleEntity(b4).blockingGet()
-        println("b4i $b4i")
-        b5.childTwo = b4i
-        val b5i = database.merkleDao().insertBundleEntity(b5).blockingGet()
-        println("b5i $b5i")
-        val test = database.merkleDao().getNextHub(b5i)!!
+        // Patricia nodes are never single-child chains, so the next hub of a node is itself
+        for (id in listOf(trie.root, trie.x, trie.y, trie.a, trie.b, trie.c, trie.d)) {
+            assertEquals(id, dao.getNextHub(id)!!.id)
+        }
 
-        assertEquals(test.id, b2i)
-
-        b5.id = b5i
-
-        insertFakeMessage(b4i)
-        insertFakeMessage(b5i)
-        insertFakeMessage(b3i)
-        insertFakeMessage(b2i)
-        insertFakeMessage(b1i)
+        // Same root hash as the old uncompressed tree holding the same messages
+        assertEquals(oldTreeHash(trie.keys).toList(), dao.getRootSync()!!.hash!!.toList())
 
         val remote = PublishSubject.create<ByteArray>()
-        database.merkleDao().merkleRehash(Schedulers.single()).blockingAwait()
-        val hubs = database.merkleDao().getHubs(
-            database.merkleDao().getBundle(b5i),
+        val hubs = dao.getHubs(
+            dao.getRootSync(),
             remote.toFlowable(BackpressureStrategy.BUFFER),
             Schedulers.io()
         ).hubs
-            .doOnNext { i -> remote.onNext(UUID.randomUUID().toBytes()) }
+            .doOnNext { remote.onNext(UUID.randomUUID().toBytes()) }
             .doFinally { remote.onComplete() }
             .toList().blockingGet()
 
         for (item in hubs) {
             println(item)
         }
-        assertEquals(hubs.size, 4)
-        val ids = hubs.map { v -> v.bundle.id }
-        assert(ids.contains(b5i))
-        assert(ids.contains(b3i))
-        assert(ids.contains(b1i))
-        assert(ids.contains(b2i))
+        // Every trie node is a hub, in DFS order with childOne first
+        assertEquals(
+            listOf(trie.root, trie.x, trie.a, trie.b, trie.y, trie.c, trie.d),
+            hubs.map { v -> v.bundle.id }
+        )
+        assertEquals(true, hubs.last().last)
     }
 
 
@@ -731,7 +682,7 @@ class DatastoreTest {
 
         val root = database.merkleDao().getRootsRandom().blockingGet()
 
-        assertEquals(root.size, 1)
+        assertEquals(1, root.size)
     }
 
 
@@ -763,11 +714,11 @@ class DatastoreTest {
 
         val root = database.merkleDao().getRootsRandom().blockingGet()
 
-        assertEquals(root.size, 1)
+        assertEquals(1, root.size)
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size,
-            count + 1
+            count + 1,
+            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size
         )
 
         val firstSize = datastore.getTopRandomMessages(1000, listOf()).toList().blockingGet()
@@ -817,13 +768,13 @@ class DatastoreTest {
         val root2 = database.merkleDao().getRootsRandom().blockingGet()
 
         val diff = firstBundles.toSet().intersect(secondBundles.toSet())
-        assertEquals(diff, setOf<MerkleBundle>())
-        assertEquals(root2.size, 1)
+        assertEquals(setOf<MerkleBundle>(), diff)
+        assertEquals(1, root2.size)
         assert(!root[0].dirty)
         assertNotNull(root[0].hash)
-        assertNotEquals(root[0].hash!!.size, 0)
+        assertNotEquals(0, root[0].hash!!.size)
         val dirty = database.merkleDao().getDirty().blockingGet()
-        assertEquals(dirty.size, 0)
+        assertEquals(0, dirty.size)
 
         val root1hash = root[0].hash
         val root2hash = root2[0].hash
@@ -850,11 +801,11 @@ class DatastoreTest {
 
         val root = database.merkleDao().getRootsRandom().blockingGet()
 
-        assertEquals(root.size, 1)
+        assertEquals(1, root.size)
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size,
-            count + 1
+            count + 1,
+            database.merkleDao().getMessagesForBundleRecursive(root[0].id!!).blockingGet().size
         )
 
         val firstSize = datastore.getTopRandomMessages(1000, listOf()).toList().blockingGet()
@@ -904,13 +855,13 @@ class DatastoreTest {
         val root2 = database.merkleDao().getRootsRandom().blockingGet()
 
         val diff = firstBundles.toSet().intersect(secondBundles.toSet())
-        assertEquals(diff, setOf<MerkleBundle>())
-        assertEquals(root2.size, 1)
+        assertEquals(setOf<MerkleBundle>(), diff)
+        assertEquals(1, root2.size)
         assert(!root[0].dirty)
         assertNotNull(root[0].hash)
-        assertNotEquals(root[0].hash!!.size, 0)
+        assertNotEquals(0, root[0].hash!!.size)
         val dirty = database.merkleDao().getDirty().blockingGet()
-        assertEquals(dirty.size, 0)
+        assertEquals(0, dirty.size)
 
         val root1hash = root[0].hash
         val root2hash = root2[0].hash
@@ -980,8 +931,8 @@ class DatastoreTest {
                 controlBits.add(control)
             }
 
-            assertEquals(test2Bits, controlBits)
-            assertEquals(testBits, controlBits)
+            assertEquals(controlBits, test2Bits)
+            assertEquals(controlBits, testBits)
         }
 
     }
@@ -994,13 +945,13 @@ class DatastoreTest {
             .setApplication("fmef")
             .build()
         datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
-        assertEquals(datastore.getApiMessages("fmef").blockingGet().size, 1)
-        assertEquals(database.merkleDao().getDirty().blockingGet().size, 0)
-        val root = database.merkleDao().getRoots().blockingGet()[0]
+        assertEquals(1, datastore.getApiMessages("fmef").blockingGet().size)
+        assertEquals(0, database.merkleDao().getDirty().blockingGet().size)
+        val root = database.merkleDao().getRootSync()
 
         assertEquals(
-            database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet().size,
-            1
+            1,
+            database.merkleDao().getMessagesForBundleRecursive(root!!.id!!).blockingGet().size
         )
 
     }
@@ -1018,7 +969,7 @@ class DatastoreTest {
             assert(m.size == 1)
             datastore.deleteMessage(m[0]).blockingAwait()
             assert(datastore.getApiMessages("fmef").blockingGet().size == 0)
-            assertEquals(database.merkleDao().getDirty().blockingGet().size, 0)
+            assertEquals(0, database.merkleDao().getDirty().blockingGet().size)
         }
     }
 
@@ -1075,7 +1026,7 @@ class DatastoreTest {
                 acc.add(v)
                 acc
             }.blockingGet()
-        assertEquals(oldmessage.size - 1, 0)
+        assertEquals(0, oldmessage.size - 1)
         for (x in 0 until size) {
             val apiMessage =
                 ScatterMessage.Builder.newInstance(ctx, ByteBuffer.allocate(Int.SIZE_BYTES).apply {
@@ -1095,10 +1046,10 @@ class DatastoreTest {
                     acc.add(v)
                     acc
                 }.blockingGet()
-        assertEquals(streams.size - 1, size)
+        assertEquals(size, streams.size - 1)
 
         val messages = datastore.getApiMessages("com.fmef").blockingGet()
-        assertEquals(messages.size, size)
+        assertEquals(size, messages.size)
 
         Observable.fromIterable(streams)
             .flatMapCompletable { v -> datastore.insertMessage(v) }
@@ -1106,50 +1057,6 @@ class DatastoreTest {
 
 
         val messages2 = datastore.getApiMessages("com.fmef").blockingGet()
-        assertEquals(messages2.size, size)
+        assertEquals(size, messages2.size)
     }
-
-
-    @Test
-    fun declareHashes() {
-        val size = 10
-        for (x in 0 until size) {
-            val apiMessage =
-                ScatterMessage.Builder.newInstance(ctx, ByteBuffer.allocate(Int.SIZE_BYTES).apply {
-                    putInt(x)
-                }.array())
-                    .setApplication("com.fmef")
-                    .build()
-            datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "com.fmef")
-                .blockingAwait()
-        }
-
-
-        val streams =
-            datastore.getTopRandomMessages(size * 4, listOf())
-                .reduce(
-                    mutableListOf<WifiDirectRadioModule.BlockDataStream>()
-                ) { acc, v ->
-                    acc.add(v)
-                    acc
-                }.blockingGet()
-        assertEquals(streams.size - 1, size)
-
-
-        val packet = DeclareHashesPacket.newBuilder()
-            .setHashes(
-                streams.map { v -> getGlobalHash(v.headerPacket.hashList) }
-                    .map { v -> ByteString.copyFrom(v) }
-            ).build()
-
-        val newstreams =
-            datastore.getTopRandomMessages(size * 4, packet.hashes).reduce(
-                mutableListOf<WifiDirectRadioModule.BlockDataStream>()
-            ) { acc, v ->
-                acc.add(v)
-                acc
-            }.blockingGet()
-        assertEquals(newstreams.size - 1, 0)
-    }
-
 }

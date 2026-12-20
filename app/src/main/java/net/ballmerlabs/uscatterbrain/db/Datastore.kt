@@ -68,7 +68,7 @@ class UuidTypeConverter {
         Node::class,
         Heartbeat::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(

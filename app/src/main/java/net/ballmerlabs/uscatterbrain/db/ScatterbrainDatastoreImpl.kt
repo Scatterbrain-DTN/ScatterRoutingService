@@ -1318,24 +1318,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
 
     fun insertMerkle(message: HashlessScatterMessage) {
         mDatastore.merkleDao().getLock().withLock {
-            val r = mDatastore.merkleDao().getDefaultRoot()
-                .blockingGet()
-
-            val root = mDatastore.merkleDao().getInsertionPoint(message.fileGlobalHash, r.id!!, 0)
-
-            val bundles =
-                ArrayList((0..<(message.fileGlobalHash.size * Byte.SIZE_BITS - root.pos)).map { v ->
-                    MerkleBundle(
-                        hash = null,
-                        dirty = true
-                    )
-                })
-            val ids = mDatastore.merkleDao().insertBundleEntitySync(bundles)
-            for ((bundle, id) in bundles.zip(ids)) {
-                bundle.id = id
-            }
-
-            iterativeMerkleInsert(message, root, bundles)
+           mDatastore.merkleDao().insert(message.fileGlobalHash, message.messageID!!)
         }
     }
 

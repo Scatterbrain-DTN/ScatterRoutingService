@@ -82,6 +82,8 @@ class MockScatterbrainDatastore @Inject constructor(
                                 childOne = 0,
                                 childTwo = 0,
                                 dirty = false,
+                                depth = 0,
+                                key = byteArrayOf()
                             ),
                             )
                         )

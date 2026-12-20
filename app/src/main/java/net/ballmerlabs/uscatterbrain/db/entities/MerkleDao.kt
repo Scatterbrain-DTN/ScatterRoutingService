@@ -26,6 +26,27 @@ import net.ballmerlabs.uscatterbrain.util.scatterLog
 import okio.withLock
 import java.util.concurrent.locks.ReentrantLock
 
+fun bit(k: ByteArray, pos: Int) = (k[pos ushr 3].toInt() ushr (pos and 7)) and 1
+
+fun firstDiff(a: ByteArray, b: ByteArray, limit: Int): Int? {
+    var byte = 0
+    while (byte * 8 < limit) {
+        val x = (a[byte].toInt() xor b[byte].toInt()) and 0xFF
+        if (x != 0) {
+            val pos = byte * 8 + Integer.numberOfTrailingZeros(x)   // LSB-first: lowest set bit
+            return if (pos < limit) pos else null
+        }
+        byte++
+    }
+    return null
+}
+
+fun virtualHash(child: MerkleBundle, fromDepth: Int): ByteArray {
+    var h = child.hash ?: throw IllegalStateException("bundle ${child.id} has no hash")
+    repeat(child.depth - fromDepth) { h = LibsodiumInterface.merkleHash(h) }
+    return h
+}
+
 @Dao
 abstract class MerkleDao {
     private val log by scatterLog()
@@ -148,80 +169,8 @@ abstract class MerkleDao {
         fileSize: Long? = null,
     ): Single<List<DbMessage>>
 
-    @Query("SELECT id FROM bundles WHERE hash NOT IN (:hashes)")
-    abstract fun getNotHashes(hashes: List<ByteArray>): Single<List<Long>>
-
     @Query("SELECT * FROM bundles WHERE hash NOT IN (:hashes)")
     abstract fun testBundlesExcludingHash(hashes: List<ByteArray>): List<MerkleBundle>
-
-
-    @Query(
-        """
-        WITH RECURSIVE
-            parent(pid, pos, cond) AS (
-                SELECT bundles.id, :pos + 1, (
-                    SELECT (INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, 0/8 + 1, 1)), -2, 1)) * 16 
-        + INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, 0/8 + 1, 1)), -1, 1)) >> (0 % 8)) & 1 == 0) AS cond  
-                        FROM bundles WHERE id = :root
-                UNION ALL
-                SELECT 
-                CASE WHEN cond THEN childOne ELSE childTwo END, 
-                pos + 1, 
-                (SELECT 
-                    (INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, pos/8 + 1, 1)), -2, 1)) * 16 
-        + INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, pos/8 + 1, 1)), -1, 1)) >> (pos % 8)) & 1 == 0
-                ) AS cond 
-                FROM bundles, parent 
-                WHERE bundles.id=parent.pid
-                AND
-                CASE WHEN cond THEN childOne ELSE childTwo END IS NOT NULL
-             ) SELECT pid AS parent, cond AS childOne, NOT cond AS childTwo, pos AS pos FROM parent
-             ORDER BY pos DESC LIMIT 1
-    """
-    )
-    abstract fun getInsertionPoint(hash: ByteArray, root: Long, pos: Long): MerkleInsertCond
-
-
-    @Query(
-        """
-        WITH RECURSIVE
-            parent(pid, pos, cond) AS (
-                SELECT bundles.id, :pos + 1, (
-                    SELECT (INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, 0/8 + 1, 1)), -2, 1)) * 16 
-        + INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, 0/8 + 1, 1)), -1, 1)) >> (0 % 8)) & 1 == 0) AS cond  
-                        FROM bundles WHERE id = :root
-                UNION ALL
-                SELECT 
-                CASE WHEN cond THEN childOne ELSE childTwo END, 
-                pos + 1, 
-                (SELECT 
-                    (INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, pos/8 + 1, 1)), -2, 1)) * 16 
-        + INSTR('123456789ABCDEF', SUBSTRING(HEX(SUBSTRING(:hash, pos/8 + 1, 1)), -1, 1)) >> (pos % 8)) & 1 == 0
-                ) AS cond 
-                FROM bundles, parent 
-                WHERE bundles.id=parent.pid
-                AND
-                CASE WHEN cond THEN childOne ELSE childTwo END IS NOT NULL
-             ) SELECT pid AS parent, cond AS childOne, NOT cond AS childTwo, pos AS pos FROM parent
-             ORDER BY pos DESC
-    """
-    )
-    abstract fun getInsertionPoints(
-        hash: ByteArray,
-        root: Long,
-        pos: Long,
-    ): Single<List<MerkleInsertCond>>
-
-    @Query(
-        """
-        SELECT * FROM bundles AS disjoint 
-        WHERE disjoint.id NOT IN (
-            SELECT bundles.id FROM bundles 
-            INNER JOIN bundles AS parent ON parent.childOne = bundles.id OR parent.childTwo = bundles.id 
-        )
-    """
-    )
-    abstract fun getRoots(): Single<List<MerkleBundle>>
 
     fun getDefaultRoot(): Single<MerkleBundle> {
         return getRootsRandom().flatMapObservable { v -> Observable.fromIterable(v) }
@@ -229,7 +178,9 @@ abstract class MerkleDao {
             .switchIfEmpty(Single.defer {
                 val bundle = MerkleBundle(
                     hash = null,
-                    dirty = true
+                    depth = 0,
+                    dirty = true,
+                    key = byteArrayOf()
                 )
                 insertBundleEntity(bundle).map { id ->
                     log.e("creating root $id")
@@ -241,16 +192,17 @@ abstract class MerkleDao {
 
     }
 
-    @Query(
-        """
-        SELECT * FROM bundles AS disjoint 
-        WHERE disjoint.id NOT IN (
-            SELECT bundles.id FROM bundles 
-            INNER JOIN bundles AS parent ON parent.childOne = bundles.id OR parent.childTwo = bundles.id 
-        ) ORDER BY RANDOM()
-    """
-    )
-    abstract fun getRootsRandom(): Single<List<MerkleBundle>>
+
+    fun getRootsRandom(): Single<List<MerkleBundle>> {
+        return lock.withLock {
+            val root = getRootSync()
+            if (root != null) {
+                Single.just(listOf(root))
+            } else {
+                Single.just(listOf())
+            }
+        }
+    }
 
     @Insert
     abstract fun insertBundleEntity(bundles: List<MerkleBundle>): Single<List<Long>>
@@ -347,6 +299,103 @@ abstract class MerkleDao {
         val item: ByteArray?,
     )
 
+    @Query("SELECT * FROM bundles WHERE depth = 0 LIMIT 1")
+    abstract fun getRootSync(): MerkleBundle?
+
+    /** The single depth-0 root. Call with getLock() held so two callers can't both create one. */
+    fun getOrCreateRoot(): MerkleBundle =
+        getRootSync() ?: MerkleBundle.emptyRoot().also { root ->
+            root.id = insertBundleEntitySync(listOf(root)).first()
+            log.v("creating root ${root.id}")
+        }
+
+    private fun insertLeaf(key: ByteArray, msgId: Long): MerkleBundle {
+        val leaf = MerkleBundle(key = key, depth = key.size * Byte.SIZE_BITS)
+        leaf.id = insertBundleEntitySync(listOf(leaf)).first()
+        updateBundleForMessage(leaf.id!!, msgId)
+        return leaf
+    }
+
+    private fun setSlot(parent: MerkleBundle, childOne: Boolean, child: Long) {
+        if (childOne) updateParentChildOne(parent.id!!, child)
+        else updateParentChildTwo(parent.id!!, child)
+    }
+
+    /**
+     * Recompute one node's hash from its current children and messages (same formula as
+     * the old merkleRehash).
+     * */
+    open fun rehashBundle(id: Long) {
+        val b = getBundle(id)
+        val children = listOfNotNull(getChildOne(id), getChildTwo(id))
+        val inputs = children.map { virtualHash(it, b.depth + 1) } +
+                getMessagesForBundle(id).map { it.fileGlobalHash }
+        if (inputs.isEmpty()) return                     // only an empty root; hash stays null as today
+        val hash = LibsodiumInterface.merkleHash(inputs.sortedWith { a, c -> a.compare(c) })
+        val size = children.sumOf { it.children.coerceAtLeast(0) + 1 }
+        updateBundleHash(hash, id, size)
+    }
+
+    /**
+     * Insert message [msgId] (already in `messages`) under [newKey] = its fileGlobalHash,
+     * then rehash only the path that changed. Caller must hold getLock().
+     */
+    @Transaction
+    open fun insert(newKey: ByteArray, msgId: Long) {
+        val keyBits = newKey.size * Byte.SIZE_BITS
+        val path = ArrayList<MerkleBundle>()             // ancestors to rehash, root first
+        var node = getOrCreateRoot()
+
+        while (true) {
+            // 1. SPLIT: newKey leaves node's prefix at bit c (< node.depth).
+            //    The root (depth 0) can never get here, so path always has a parent.
+            val c = firstDiff(node.key, newKey, node.depth)
+            if (c != null) {
+                val parent = path.last()
+                val inChildOne = bit(newKey, parent.depth) == 0    // the slot we came down through
+                val leaf = insertLeaf(newKey, msgId)
+
+                // childOne/childTwo have unique indices: free node's slot before branch points at it
+                if (inChildOne) unlinkFromParentChildOne(node.id!!) else unlinkFromParentChildTwo(node.id!!)
+
+                val newIsOne = bit(newKey, c) == 0
+                val branch = MerkleBundle(
+                    key = newKey,
+                    depth = c,
+                    childOne = if (newIsOne) leaf.id else node.id,
+                    childTwo = if (newIsOne) node.id else leaf.id,
+                )
+                branch.id = insertBundleEntitySync(listOf(branch)).first()
+                setSlot(parent, inChildOne, branch.id!!)
+
+                rehashBundle(leaf.id!!)
+                rehashBundle(branch.id!!)                // node's own hash is unchanged
+                break
+            }
+
+            // 2. SAME KEY: duplicate global hash, add the message to the existing leaf
+            if (node.depth == keyBits) {
+                updateBundleForMessage(node.id!!, msgId)
+                rehashBundle(node.id!!)
+                break
+            }
+
+            // 3. DESCEND, or hang a new leaf in an empty slot
+            path.add(node)
+            val goOne = bit(newKey, node.depth) == 0
+            val next = if (goOne) node.childOne else node.childTwo
+            if (next == null) {
+                val leaf = insertLeaf(newKey, msgId)
+                setSlot(node, goOne, leaf.id!!)
+                rehashBundle(leaf.id!!)
+                break
+            }
+            node = getBundle(next)
+        }
+
+        // Rehash ancestors bottom-up
+        for (b in path.asReversed()) rehashBundle(b.id!!)
+    }
 
     fun getAllHubs(
         root: MerkleBundle?,
@@ -375,7 +424,35 @@ abstract class MerkleDao {
     fun getLock(): ReentrantLock {
         return lock
     }
+    @OptIn(ExperimentalStdlibApi::class)
+    private fun walkHubs(
+        node: MerkleBundle,
+        remote: QueueSubject<RemoteItem>,
+        exclude: MutableList<ByteArray>,
+        seen: MutableSet<String>,          // hex of every remote hash received so far
+        count: AtomicInt,
+        emit: (MerkleElement) -> Unit,
+        target: Int?,
+    ) {
+        val hash = node.hash ?: return
+        if (target != null && count.getAndIncrement() >= target) return
+        emit(MerkleElement(bundle = node))
 
+        // Take everything that has arrived, not one item matched by position
+        while (true) {
+            val item = remote.poll()?.item ?: break
+            exclude.add(item)
+            seen.add(item.toHexString())
+        }
+
+        if (hash.toHexString() in seen) {
+            log.w("MATCH! on ${hash.toHexString()}")
+            return                          // remote already has this whole subtree
+        }
+
+        node.childOne?.let { walkHubs(getBundle(it), remote, exclude, seen, count, emit, target) }
+        node.childTwo?.let { walkHubs(getBundle(it), remote, exclude, seen, count, emit, target) }
+    }
 
     fun getHubs(
         root: MerkleBundle?,
@@ -404,29 +481,15 @@ abstract class MerkleDao {
 
         val hubsComplete = CompletableSubject.create()
 
-        val hubs = Flowable.create({ obs ->
+        val hubs = Flowable.create<MerkleElement>({ obs ->
             lock.withLock {
+                val root = getRootSync()
                 var pending: MerkleElement? = null
-                val emit: (MerkleElement) -> Unit = { e ->
-                    pending?.let(obs::onNext)
-                    pending = e
+                val emit: (MerkleElement) -> Unit = { e -> pending?.let(obs::onNext); pending = e }
+                if (root?.hash != null) {
+                    walkHubs(root, rs, exclude, mutableSetOf(), AtomicInt(0), emit, limit)
                 }
-                //    p.connect()
-                getHubs(
-                    root,
-                    root,
-                    obs,
-                    rs,
-                    exclude,
-                    mutableSetOf(),
-                    mutableSetOf(),
-                    AtomicInt(0),
-                    scheduler,
-                    emit,
-                    limit,
-                    true
-                )
-                pending?.let { v -> obs.onNext(v.copy(last = true)) }
+                pending?.let { obs.onNext(it.copy(last = true)) }
                 obs.onComplete()
             }
         }, BackpressureStrategy.BUFFER)
@@ -471,8 +534,7 @@ abstract class MerkleDao {
         count: AtomicInt = AtomicInt(0),
         scheduler: Scheduler,
         emit: (MerkleElement) -> Unit,
-        target: Int? = null,
-        initial: Boolean = false
+        target: Int? = null
     ) {
         val c = count.getAndIncrement()
         if (root?.hash == null || permaRoot?.hash == null || (target != null && c >= target))
@@ -623,7 +685,9 @@ abstract class MerkleDao {
             return
         }
         val mhash = messages.map { v -> v.fileGlobalHash }
-        val bhash = bundles.map { v -> v.hash!! }
+        // children contribute the old tree's chain node directly below this one (parent depth + 1)
+        val parentDepth = getBundle(root).depth
+        val bhash = bundles.map { v -> virtualHash(v, parentDepth + 1) }
 //        log.v("merkleRehash depth=$pos root=$root")
 //        log.v("\tmhash=${mhash.map { v -> v.toHexString() }}")
 //        log.v("\tbhash=${bhash.map { v -> v.toHexString() }}")
@@ -648,15 +712,6 @@ abstract class MerkleDao {
     @Query("UPDATE bundles SET childTwo = NULL WHERE childTwo = :id")
     abstract fun unlinkFromParentChildTwo(id: Long)
 
-    /**
-     * Delete an orphan bundle without taking its ancestors with it.
-     *
-     * `childOne`/`childTwo` are foreign keys to `bundles.id` with `onDelete = CASCADE`, and the
-     * row holding the reference is the *parent*. A bare delete therefore cascades upward and
-     * deletes the parent, grandparent, ... up to the root, splitting the remaining subtrees
-     * into disjoint roots (getDefaultRoot() then picks one at random). Clear the parent's
-     * pointer first so the delete only removes this row.
-     */
     @Transaction
     open fun deleteOrphanBundle(id: Long) {
         unlinkFromParentChildOne(id)
@@ -664,16 +719,6 @@ abstract class MerkleDao {
         deleteBundle(id)
     }
 
-    /**
-     * Rehash [memoryTree] bottom-up. Returns true if the node was deleted as an orphan (no
-     * messages and no surviving children), so the caller can unlink it.
-     *
-     * Orphans appear when a message is deleted (trimDatastore/purge) after insertMerkle built
-     * its path: the leaf then has no messages, and a freshly inserted leaf still has
-     * hash == null. Deleted children must be dropped from the parent before hashing, or the
-     * parent dereferences that null hash (and would otherwise fold a deleted node's stale hash
-     * into its own and keep a dangling child pointer).
-     */
     open fun merkleRehashInMemory(memoryTree: MerkleNode?): Boolean {
 //        log.v("merkleRehashInMemory memoryTree=$memoryTree")
         if (memoryTree == null) {
@@ -701,7 +746,8 @@ abstract class MerkleDao {
             return true
         }
         val mhash = messages.map { v -> v.fileGlobalHash }
-        val bhash = bundles.map { v -> v.hash!! }
+        // children contribute the old tree's chain node directly below this one (parent depth + 1)
+        val bhash = bundles.map { v -> virtualHash(v, memoryTree.bundle.depth + 1) }
 //        log.v("merkleRehash root=$root")
 //        log.v("\tmhash=${mhash.map { v -> v.toHexString() }}")
 //        log.v("\tbhash=${bhash.map { v -> v.toHexString() }}")

@@ -49,6 +49,8 @@ data class MerkleBundle(
     var hash: ByteArray? = null,
     var childOne: Long? = null,
     var childTwo: Long? = null,
+    val key: ByteArray = byteArrayOf(),
+    val depth: Int = -1,
     @ColumnInfo(defaultValue = "0")
     val text: Boolean = false,
     val application: String? = null,
@@ -57,6 +59,26 @@ data class MerkleBundle(
     @ColumnInfo(defaultValue = "-1")
     var children: Long = -1,
 ) {
+    companion object {
+        /**
+         * The root of a tree with no leaves and no messages: depth 0, an empty key, no
+         * children and no hash (an empty tree has nothing to hash, as in rehashBundle).
+         * Not stored in the database, so [id] is null. A new instance is returned on
+         * every call because the fields are mutable.
+         */
+        @JvmStatic
+        fun emptyRoot(): MerkleBundle = MerkleBundle(
+            id = null,
+            hash = null,
+            childOne = null,
+            childTwo = null,
+            key = ByteArray(0),
+            depth = 0,
+            dirty = false,
+            children = 0,
+        )
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
