@@ -6,6 +6,15 @@ import android.bluetooth.le.AdvertisingSetCallback
 import android.content.Context
 import android.os.Build
 import io.reactivex.Completable
+import java.util.concurrent.locks.ReentrantLock
+import java.lang.reflect.WildcardType
+import java.lang.reflect.Type
+import java.lang.reflect.ParameterizedType
+import org.mockito.stubbing.Answer
+import org.mockito.Mockito.RETURNS_DEFAULTS
+import io.reactivex.Observable
+import io.reactivex.Maybe
+import io.reactivex.Flowable
 import io.reactivex.Single
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.plugins.RxJavaPlugins
@@ -111,214 +120,6 @@ class AdvertiserTest {
         leState = MockLeState(
             serverConnection = fakeGattServerConnection
         )
-        val mockDao = object : MerkleDao() {
-            override fun getMessagesLimitOffset(
-                limit: Int,
-                offset: Int
-            ): List<HashlessScatterMessage> {
-                TODO("Not yet implemented")
-            }
-
-            override fun deleteBundle(bundle: Long): Int {
-                TODO("Not yet implemented")
-            }
-
-
-            override fun getRootSync(): MerkleBundle? {
-                TODO("Not yet implemented")
-            }
-
-            override fun deleteBundle(bundle: MerkleBundle) {
-                TODO("Not yet implemented")
-            }
-
-            override fun unlinkFromParentChildOne(id: Long) {
-                TODO("Not yet implemented")
-            }
-
-            override fun unlinkFromParentChildTwo(id: Long) {
-                TODO("Not yet implemented")
-            }
-
-            override fun clearAllBundles() {
-                TODO("Not yet implemented")
-            }
-
-            override fun nukeAllBundles(): Completable {
-                TODO("Not yet implemented")
-            }
-            override fun getMessagesForBundle(id: Long): List<HashlessScatterMessage> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getMerkleBundleUnderLimitRecursive(parent: ByteArray): Single<MerkleBundle> {
-                TODO("Not yet implemented")
-            }
-
-            override fun updateBundleHash(hash: ByteArray, id: Long, size: Long) {
-                TODO("Not yet implemented")
-            }
-
-            override fun updateParentFromHash(
-                childHash: ByteArray,
-                pos: Int,
-                child: Long,
-                self: Long,
-            ): Completable {
-                TODO("Not yet implemented")
-            }
-
-            override fun bulkReplaceBundle(bundles: List<MerkleBundle>) {
-                TODO("Not yet implemented")
-            }
-
-            override fun getBundlesRecursive(id: Long): List<MerkleBundle> {
-                TODO("Not yet implemented")
-            }
-
-            override fun setBundleHash(hash: ByteArray, self: Long): Completable {
-                TODO("Not yet implemented")
-            }
-
-            override fun getMessagesForBundleRecursive(id: Long): Single<List<HashlessScatterMessage>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getSiblingsExcludingHash(
-                id: Long,
-                hash: ByteArray,
-            ): Single<List<MerkleBundle>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getTopRandomExcludingHash(
-                id: Long,
-                count: Int,
-                hashes: List<ByteArray>,
-                flag: List<Int>?,
-                fileSize: Long?
-            ): Single<List<DbMessage>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getNotHashes(hashes: List<ByteArray>): Single<List<Long>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun testBundlesExcludingHash(hashes: List<ByteArray>): List<MerkleBundle> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getInsertionPoint(
-                hash: ByteArray,
-                root: Long,
-                pos: Long,
-            ): MerkleInsertCond {
-                TODO("Not yet implemented")
-            }
-
-
-            override fun getInsertionPoints(
-                hash: ByteArray,
-                root: Long,
-                pos: Long,
-            ): Single<List<MerkleInsertCond>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getRoots(): Single<List<MerkleBundle>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getRootsRandom(): Single<List<MerkleBundle>> {
-                return Single.just(listOf(MerkleBundle(
-                    id = 1,
-                    hash = LibsodiumInterface.merkleHash(byteArrayOf())
-                )))
-            }
-
-            override fun insertBundleEntity(bundles: List<MerkleBundle>): Single<List<Long>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun insertBundleEntity(bundle: MerkleBundle): Single<Long> {
-                TODO("Not yet implemented")
-            }
-
-            override fun insertBundleEntitySync(bundles: List<MerkleBundle>): List<Long> {
-                TODO("Not yet implemented")
-            }
-
-            override fun updateParentChildOne(parent: Long, child: Long){
-                TODO("Not yet implemented")
-            }
-
-            override fun updateParentChildTwo(parent: Long, child: Long) {
-                TODO("Not yet implemented")
-            }
-
-            override fun updateBundleForMessage(bundle: Long, messageID: Long) {
-                TODO("Not yet implemented")
-            }
-
-            override fun getMessageCount(): Single<Long> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getBundle(id: Long): MerkleBundle {
-                TODO("Not yet implemented")
-            }
-
-            override fun getDirtyNodes(root: Long): Single<List<Long>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getNextHub(root: Long?): MerkleBundle? {
-                TODO("Not yet implemented")
-            }
-
-            override fun getByHash(hash: ByteArray): Single<Int> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getAncestors(id: Long, limit: Int): Single<List<Long>> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getChildOne(id: Long): MerkleBundle? {
-                TODO("Not yet implemented")
-            }
-
-            override fun getChildTwo(id: Long): MerkleBundle? {
-                TODO("Not yet implemented")
-            }
-
-            override fun getDirty(): Single<List<MerkleBundle>> {
-                TODO("Not yet implemented")
-            }
-
-
-            override fun getAllBundles(): List<MerkleBundle> {
-                TODO("Not yet implemented")
-            }
-
-            override fun testBitmask(hash: ByteArray, pos: Long): Boolean {
-                TODO("Not yet implemented")
-            }
-
-            override fun testBitmaskHex(hash: ByteArray, pos: Int): String {
-                TODO("Not yet implemented")
-            }
-
-            override fun getBundlesForBundle(id: Long): List<MerkleBundle> {
-                TODO("Not yet implemented")
-            }
-
-            override fun getAllHashes(): List<ByteArray> {
-                TODO("Not yet implemented")
-            }
-
-        }
         advertiser = AdvertiserImpl(
             context = context,
             firebase = MockFirebaseWrapper(),
@@ -331,7 +132,7 @@ class AdvertiserTest {
             client = mock { },
             preferences = mock {  },
             database = mock {
-                on { merkleDao() } doReturn mockDao
+                on { merkleDao() } doReturn mock(defaultAnswer = merkleDaoDefaults()) { }
             }
         )
     }
@@ -417,5 +218,51 @@ class AdvertiserTest {
             .blockingAwait()
         assertNotEquals(hash, advertiser.getHashLuid())
 
+    }
+}
+
+/**
+ * Default answer for a mocked MerkleDao: every method returns an empty or neutral value
+ * derived from its generic return type instead of null
+ */
+private fun merkleDaoDefaults(): Answer<Any> {
+    val lock = ReentrantLock()
+
+    fun rawType(t: Type): Class<*>? = when (t) {
+        is Class<*> -> t
+        is ParameterizedType -> t.rawType as? Class<*>
+        is WildcardType -> rawType(t.upperBounds.first())
+        else -> null
+    }
+
+    fun valueFor(t: Type): Any? {
+        val raw = rawType(t) ?: return null
+        return when {
+            raw == MerkleBundle::class.java -> MerkleBundle.emptyRoot()
+            raw == ReentrantLock::class.java -> lock
+            raw == java.lang.Long::class.java || raw == java.lang.Long.TYPE -> 0L
+            raw == java.lang.Integer::class.java || raw == Integer.TYPE -> 0
+            raw == java.lang.Boolean::class.java || raw == java.lang.Boolean.TYPE -> false
+            raw == String::class.java -> ""
+            raw == ByteArray::class.java -> ByteArray(0)
+            Set::class.java.isAssignableFrom(raw) -> emptySet<Any>()
+            Map::class.java.isAssignableFrom(raw) -> emptyMap<Any, Any>()
+            Collection::class.java.isAssignableFrom(raw) -> emptyList<Any>()
+            else -> null
+        }
+    }
+
+    return Answer { inv ->
+        val type = inv.method.genericReturnType
+        val arg = (type as? ParameterizedType)?.actualTypeArguments?.firstOrNull()
+        when (rawType(type)) {
+            Completable::class.java -> Completable.complete()
+            Maybe::class.java -> Maybe.empty<Any>()
+            Flowable::class.java -> Flowable.empty<Any>()
+            Observable::class.java -> Observable.empty<Any>()
+            Single::class.java -> arg?.let(::valueFor)?.let { Single.just(it) }
+                ?: Single.error<Any>(UnsupportedOperationException("no default for ${inv.method}"))
+            else -> valueFor(type) ?: RETURNS_DEFAULTS.answer(inv)
+        }
     }
 }
