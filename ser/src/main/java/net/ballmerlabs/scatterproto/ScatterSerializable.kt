@@ -14,6 +14,7 @@ import scatterbrain.Scatterbrain.MessageType
 import scatterbrain.Scatterbrain.TypePrefix
 import scatterbrain.Uuid
 import java.io.ByteArrayInputStream
+import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -299,48 +300,37 @@ abstract class ScatterSerializable<T : MessageLite>(
         fun <T : MessageLite, U : ScatterSerializable<T>> parseFromCRC(
             parser: Parser<T, U>, inputStream: InputStream
         ): T {
-            val crc = ByteArray(Int.SIZE_BYTES)
-            val size = ByteArray(Int.SIZE_BYTES)
-            val typesize = ByteArray(Int.SIZE_BYTES)
-            if (inputStream.read(typesize) != Int.SIZE_BYTES) {
-                throw IOException("end of stream")
-            }
-            if (inputStream.read(size) != Int.SIZE_BYTES) {
-                throw IOException("end of stream")
-            }
+            val din = DataInputStream(inputStream)
 
-            val s = ByteBuffer.wrap(size).order(ByteOrder.BIG_ENDIAN).getUnsignedInt().toInt()
-            val s2 = ByteBuffer.wrap(typesize).order(ByteOrder.BIG_ENDIAN).getUnsignedInt().toInt()
-            if (s > BLOCK_SIZE_CAP) {
-                throw MessageSizeException(s)
-            }
-            if (s2 > BLOCK_SIZE_CAP) {
-                throw MessageSizeException(s2)
-            }
-            val co = CodedInputStream.newInstance(inputStream, s + 1)
-            val typeBytes = co.readRawBytes(s2)
+            val typeSize = din.readInt()
+            val size = din.readInt()
+
+            if (typeSize !in 0..MAX_TYPE_PREFIX_SIZE) throw MessageSizeException(typeSize)
+            if (size !in 0..MAX_PACKET_SIZE) throw MessageSizeException(size)
+
+            val typeBytes = ByteArray(typeSize)
+            din.readFully(typeBytes)
             val type = TypePrefix.parseFrom(typeBytes)
-            val pt = type.messageType
-            if (pt != parser.type) {
-                throw InvalidPacketException(
-                    type = pt, expected = parser.type
-                )
+            if (type.messageType != parser.type) {
+                throw InvalidPacketException(type = type.messageType, expected = parser.type)
             }
 
-            val messageBytes = co.readRawBytes(s)
-            val message = parser.parser.parseFrom(messageBytes)
-            if (inputStream.read(crc) != crc.size) {
-                throw IOException("end of stream")
-            }
+            val messageBytes = ByteArray(size)
+            din.readFully(messageBytes)
+
+            val expectedCrc = din.readInt().toLong() and 0xFFFFFFFFL
+
             val crc32 = CRC32()
-            crc32.update(typesize)
-            crc32.update(size)
+            val header = ByteBuffer.allocate(8).putInt(typeSize).putInt(size).array()
+            crc32.update(header)
             crc32.update(typeBytes)
             crc32.update(messageBytes)
-            if (crc32.value != bytes2long(crc)) {
-                throw IOException("invalid crc: " + crc32.value + " " + bytes2long(crc))
+            if (crc32.value != expectedCrc) {
+                throw IOException("invalid crc: ${crc32.value} $expectedCrc")
             }
-            return message
+
+            // Avoid sending invalid crc data to the parser
+            return parser.parser.parseFrom(messageBytes)
         }
 
         var parsers: MutableMap<MessageType, Parser<GeneratedMessage, *>> = mutableMapOf()
