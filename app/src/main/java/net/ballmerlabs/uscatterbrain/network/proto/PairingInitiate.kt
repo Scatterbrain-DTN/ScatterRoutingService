@@ -12,6 +12,10 @@ class PairingInitiate(
 ) : ScatterSerializable<Desktop.PairingInitiate>(packet, MessageType.PAIRING_INITIATE) {
     val pubkey: ByteArray = packet.pubkey.toByteArray()
 
+    val remoteEphemeral: ByteArray = packet.sessionPubkey.toByteArray()
+
+    val sig: ByteArray = packet.sig.toByteArray()
+
     override fun validate(): Boolean {
         return packet.pubkey.size() == Box.PUBLICKEYBYTES
     }

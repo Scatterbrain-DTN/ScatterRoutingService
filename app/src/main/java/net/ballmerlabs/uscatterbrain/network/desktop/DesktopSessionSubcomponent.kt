@@ -19,7 +19,9 @@ data class DesktopSessionConfig(
     val remotepub: ByteArray,
     val db: DesktopClient,
     val kx: PublicKeyPair,
+    val ephemeral: PublicKeyPair
 ) {
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
@@ -32,6 +34,7 @@ data class DesktopSessionConfig(
         if (!remotepub.contentEquals(other.remotepub)) return false
         if (db != other.db) return false
         if (kx != other.kx) return false
+        if (ephemeral != other.ephemeral) return false
 
         return true
     }
@@ -43,8 +46,10 @@ data class DesktopSessionConfig(
         result = 31 * result + remotepub.contentHashCode()
         result = 31 * result + db.hashCode()
         result = 31 * result + kx.hashCode()
+        result = 31 * result + ephemeral.hashCode()
         return result
     }
+
 }
 
 @DesktopSessionScope

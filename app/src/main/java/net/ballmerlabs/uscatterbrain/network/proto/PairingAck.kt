@@ -14,12 +14,16 @@ class PairingAck(
 
     constructor(
         session: ApiHeader,
-        pubkey: ByteArray
-    ): this(
+        pubkey: ByteArray,
+        ephemeralKey: ByteArray,
+        sig: ByteArray,
+    ) : this(
         Desktop.PairingAck.newBuilder()
-        .setPubkey(ByteString.copyFrom(pubkey))
-        .setSession(session.packet)
-        .build()
+            .setPubkey(ByteString.copyFrom(pubkey))
+            .setSession(session.packet)
+            .setEphemeralKey(ByteString.copyFrom(ephemeralKey))
+            .setSig(ByteString.copyFrom(sig))
+            .build()
     )
 
     override fun validate(): Boolean {

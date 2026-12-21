@@ -1714,7 +1714,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                             .doOnSubscribe { LOG.v("starting background file insert") }
                             .doOnError { err -> LOG.e("background file insert error: $err") }
                             .flatMapCompletable { count ->
-                                if (backgroundTasks.size <= 1) {
+                                if (!(rehashWait.value ?: false)) {
                                     rehashMerkle()
                                 } else {
                                     Completable.complete()

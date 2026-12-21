@@ -23,7 +23,11 @@ data class PublicKeyPair(
 
 
 
-    fun session(remote: ByteArray, db: DesktopClient): DesktopSessionConfig {
+    fun session(
+        remote: ByteArray,
+        remoteEphemeral: ByteArray,
+        db: DesktopClient
+    ): DesktopSessionConfig {
         if (remote.size != KeyExchange.PUBLICKEYBYTES) {
             throw IllegalStateException("remote key wrong bytes")
         }
@@ -32,9 +36,9 @@ data class PublicKeyPair(
         if (sodium.crypto_kx_server_session_keys(
                 rx,
                 tx,
-                pubkey,
-                privkey,
-                remote
+                db.ephemeral.pubkey,
+                db.ephemeral.privkey,
+                remoteEphemeral
             ) != 0) {
             throw SecurityException("failed to generate session keys")
         }
@@ -45,7 +49,8 @@ data class PublicKeyPair(
             kx = this,
             fingerprint = LibsodiumInterface.fingerprint(remote),
             remotepub = remote,
-            db = db
+            db = db,
+            ephemeral = db.ephemeral
         )
     }
 

@@ -2,10 +2,12 @@ package net.ballmerlabs.uscatterbrain.network.desktop.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import net.ballmerlabs.scatterbrainsdk.DesktopApp
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
+import net.ballmerlabs.uscatterbrain.network.desktop.PublicKeyPair
 import net.ballmerlabs.uscatterbrain.network.proto.ApiHeader
 import java.util.UUID
 
@@ -28,8 +30,11 @@ data class DesktopClient(
     @ColumnInfo(defaultValue = "false")
     var admin: Boolean = false,
     @ColumnInfo(name = "remote_fingerprint")
-    val remoteFingerprint: ByteArray? = LibsodiumInterface.fingerprint(remotekey)
+    val remoteFingerprint: ByteArray? = LibsodiumInterface.fingerprint(remotekey),
     ) {
+
+    @Ignore
+    val ephemeral: PublicKeyPair = PublicKeyPair.create()
 
     fun toApi(): DesktopApp {
         return DesktopApp(

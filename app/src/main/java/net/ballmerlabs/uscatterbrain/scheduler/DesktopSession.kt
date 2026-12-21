@@ -58,6 +58,9 @@ class DesktopSession @Inject constructor(
     val broadcaster: Broadcaster,
     val socket: Socket,
 ) {
+
+    var nonce: Long = 0
+
     private val LOG by scatterLog()
 
 
@@ -266,7 +269,7 @@ class DesktopSession @Inject constructor(
 
 
     fun <T : MessageLite, U : ScatterSerializable<T>> encrypt(message: U): Completable {
-        return CryptoMessage.fromMessage(rx, message)
+        return CryptoMessage.fromMessage(rx, message, nonce++)
             .writeToStream(socket.getOutputStream(), writeScheduler)
             .flatMapCompletable { v -> v }
             .doOnError { err -> "failed to encrypt: $err" }

@@ -7,6 +7,9 @@ import android.net.ConnectivityManager
 import android.net.ConnectivityManager.NetworkCallback
 import android.net.LinkProperties
 import android.net.Network
+import com.goterl.lazysodium.interfaces.Sign
+import com.sun.jna.Pointer
+import com.sun.jna.ptr.PointerByReference
 import io.reactivex.Completable
 import io.reactivex.Scheduler
 import io.reactivex.Single
@@ -40,6 +43,7 @@ import net.ballmerlabs.uscatterbrain.util.scatterLog
 import scatterbrain.Scatterbrain
 import java.net.Inet6Address
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -149,7 +153,7 @@ class DesktopApiServerImpl @Inject constructor(
             .flatMap { v ->
                 datastore.desktopClientDao().upsertClient(v.pubkey, kp).flatMap { client ->
                     LOG.v("got client from db ${client.paired}")
-                    val sessionConfig = kp.session(v.pubkey, client)
+                    val sessionConfig = kp.session(v.pubkey, v.remoteEphemeral, client )
                     val stateEntry = sessionState.eventState.compute(v.pubkey.b64()) { k, v ->
                         when (v) {
                             null -> StateEntry()
@@ -161,9 +165,33 @@ class DesktopApiServerImpl @Inject constructor(
                         .stateEntry(stateEntry)
                         .build()
                     sessions[sessionConfig.fingerprint.b64()] = session.session()
+
+                    val incomingBytes = v.pubkey + v.remoteEphemeral
+                    val incomingResp = LibsodiumInterface.sodium.crypto_sign_verify_detached(
+                        v.sig,
+                        incomingBytes,
+                        incomingBytes.size.toLong(),
+                        sessionConfig.db.key
+                    ) == 0
+
+                    if (!incomingResp) throw SecurityException("failed to validate incoming")
+
+                    val sig = ByteArray(Sign.ED25519_BYTES)
+                    val message = kp.pubkey + client.ephemeral.pubkey
+                    val resp = LibsodiumInterface.sodium.crypto_sign_detached(
+                        sig,
+                        PointerByReference(Pointer.NULL).pointer,
+                        message,
+                        message.size.toLong(),
+                        kp.privkey
+                    ) == 0
+                    if (!resp) throw IllegalStateException("failed to sign")
+
                     PairingAck(
                         pubkey = kp.pubkey,
-                        session = client.getHeader(0)
+                        session = client.getHeader(0),
+                        ephemeralKey = client.ephemeral.pubkey,
+                        sig = sig
                     ).writeToStream(socket.getOutputStream(), writeScheduler)
                         .flatMapCompletable { s -> s }
                         .toSingleDefault(session)
