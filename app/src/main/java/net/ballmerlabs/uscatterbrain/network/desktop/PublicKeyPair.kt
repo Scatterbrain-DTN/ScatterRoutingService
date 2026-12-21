@@ -79,7 +79,7 @@ data class PublicKeyPair(
                 privkey = ByteArray(Box.SECRETKEYBYTES)
             )
 
-            if (sodium.crypto_kx_keypair(kp.pubkey, kp.privkey) != 0) {
+            if (sodium.crypto_sign_keypair(kp.pubkey, kp.privkey) != 0) {
                 throw SecurityException("failed to generate key")
             }
             return kp
