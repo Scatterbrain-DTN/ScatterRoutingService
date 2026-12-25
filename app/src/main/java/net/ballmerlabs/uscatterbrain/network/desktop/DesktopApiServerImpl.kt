@@ -171,7 +171,7 @@ class DesktopApiServerImpl @Inject constructor(
                         v.sig,
                         incomingBytes,
                         incomingBytes.size.toLong(),
-                        sessionConfig.db.pubkey
+                        sessionConfig.db.remotekey
                     ) == 0
 
                     if (!incomingResp) throw SecurityException("failed to validate incoming")

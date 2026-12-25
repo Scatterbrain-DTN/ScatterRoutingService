@@ -3,6 +3,7 @@ package net.ballmerlabs.uscatterbrain.network.desktop
 import com.goterl.lazysodium.interfaces.Box
 import com.goterl.lazysodium.interfaces.GenericHash
 import com.goterl.lazysodium.interfaces.KeyExchange
+import com.goterl.lazysodium.interfaces.Sign
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface.sodium
 import net.ballmerlabs.uscatterbrain.network.desktop.entity.DesktopClient
@@ -75,11 +76,11 @@ data class PublicKeyPair(
     companion object {
         fun create(): PublicKeyPair {
             val kp = PublicKeyPair(
-                pubkey = ByteArray(Box.PUBLICKEYBYTES),
-                privkey = ByteArray(Box.SECRETKEYBYTES)
+                pubkey = ByteArray(Sign.PUBLICKEYBYTES),
+                privkey = ByteArray(Sign.SECRETKEYBYTES)
             )
 
-            if (sodium.crypto_sign_keypair(kp.pubkey, kp.privkey) != 0) {
+            if (sodium.crypto_kx_keypair(kp.pubkey, kp.privkey) != 0) {
                 throw SecurityException("failed to generate key")
             }
             return kp
