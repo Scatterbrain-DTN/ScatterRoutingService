@@ -40,6 +40,9 @@ import java.net.Socket
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Named
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndIncrement
 
 @DesktopSessionScope
 class DesktopSession @Inject constructor(
@@ -59,7 +62,8 @@ class DesktopSession @Inject constructor(
     val socket: Socket,
 ) {
 
-    var nonce: Long = 0
+    @OptIn(ExperimentalAtomicApi::class)
+    val nonce: AtomicLong = AtomicLong(0)
 
     private val LOG by scatterLog()
 
@@ -268,11 +272,14 @@ class DesktopSession @Inject constructor(
     }
 
 
+    @OptIn(ExperimentalAtomicApi::class)
     fun <T : MessageLite, U : ScatterSerializable<T>> encrypt(message: U): Completable {
-        return CryptoMessage.fromMessage(rx, message, nonce++)
-            .writeToStream(socket.getOutputStream(), writeScheduler)
-            .flatMapCompletable { v -> v }
-            .doOnError { err -> "failed to encrypt: $err" }
+        return Completable.defer {
+            CryptoMessage.fromMessage(rx, message, nonce.fetchAndIncrement())
+                .writeToStream(socket.getOutputStream(), writeScheduler)
+                .flatMapCompletable { v -> v }
+                .doOnError { err -> "failed to encrypt: $err" }
+        }
     }
 
     inline fun <reified T : ScatterSerializable<V>, reified V : MessageLite> parseWrapperFromCRC(

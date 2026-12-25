@@ -114,7 +114,7 @@ class ProtocolUnitTest {
             .setMessage("hi")
             .build()
         val key = LibsodiumInterface.secretboxKey()
-        val crypto = CryptoMessage.fromMessage(key, ack)
+        val crypto = CryptoMessage.fromMessage(key, ack, 0)
         val np = crypto.decrypt(AckPacketParser.parser, key)
         assert(np.success)
     }

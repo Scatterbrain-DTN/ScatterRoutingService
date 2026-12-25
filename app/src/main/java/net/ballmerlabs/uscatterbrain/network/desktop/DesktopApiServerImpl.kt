@@ -188,7 +188,7 @@ class DesktopApiServerImpl @Inject constructor(
                     if (!resp) throw IllegalStateException("failed to sign")
 
                     PairingAck(
-                        pubkey = kp.pubkey,
+                        pubkey = kp.pubkey, 
                         session = client.getHeader(0),
                         ephemeralKey = client.ephemeral.pubkey,
                         sig = sig
