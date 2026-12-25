@@ -34,7 +34,7 @@ data class DesktopClient(
     ) {
 
     @Ignore
-    val ephemeral: PublicKeyPair = PublicKeyPair.create()
+    val ephemeral: PublicKeyPair = PublicKeyPair.createEphemeral()
 
     fun toApi(): DesktopApp {
         return DesktopApp(

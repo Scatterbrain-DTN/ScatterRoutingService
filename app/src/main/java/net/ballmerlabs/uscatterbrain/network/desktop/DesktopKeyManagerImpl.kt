@@ -25,7 +25,7 @@ class DesktopKeyManagerImpl @Inject constructor(
                 val pub = p[KEY_PUB]
                 val priv = p[KEY_PRIV]
                 if (pub == null || priv == null) {
-                   val key = PublicKeyPair.create()
+                   val key = PublicKeyPair.createSigning()
                     p[KEY_PUB] = key.pubkey.b64()
                     p[KEY_PRIV] = key.privkey.b64()
                 }

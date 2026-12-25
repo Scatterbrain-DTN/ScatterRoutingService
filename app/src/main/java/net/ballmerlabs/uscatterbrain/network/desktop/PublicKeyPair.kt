@@ -74,13 +74,25 @@ data class PublicKeyPair(
     }
 
     companion object {
-        fun create(): PublicKeyPair {
+        fun createEphemeral(): PublicKeyPair {
+            val kp = PublicKeyPair(
+                pubkey = ByteArray(KeyExchange.PUBLICKEYBYTES),
+                privkey = ByteArray(KeyExchange.SECRETKEYBYTES)
+            )
+
+            if (sodium.crypto_kx_keypair(kp.pubkey, kp.privkey) != 0) {
+                throw SecurityException("failed to generate key")
+            }
+            return kp
+        }
+
+        fun createSigning(): PublicKeyPair {
             val kp = PublicKeyPair(
                 pubkey = ByteArray(Sign.PUBLICKEYBYTES),
                 privkey = ByteArray(Sign.SECRETKEYBYTES)
             )
 
-            if (sodium.crypto_kx_keypair(kp.pubkey, kp.privkey) != 0) {
+            if (sodium.crypto_sign_keypair(kp.pubkey, kp.privkey) != 0) {
                 throw SecurityException("failed to generate key")
             }
             return kp

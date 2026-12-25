@@ -87,7 +87,7 @@ class ProtocolUnitTest {
 
     @Test
     fun keyFingerprint() {
-        val key = PublicKeyPair.create()
+        val key = PublicKeyPair.createSigning()
         val fingerprint = key.fingerprint()
         assert(fingerprint.size == GenericHash.BLAKE2B_BYTES_MIN)
     }
