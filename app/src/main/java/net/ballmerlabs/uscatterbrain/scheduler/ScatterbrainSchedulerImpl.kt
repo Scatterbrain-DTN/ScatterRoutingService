@@ -151,7 +151,7 @@ class ScatterbrainSchedulerImpl @Inject constructor(
             .subscribeOn(operationsScheduler)
             .observeOn(operationsScheduler)
             .doOnSuccess { sock ->
-                desktopApi.set(
+                desktopApi.getAndSet(
                     desktopBuilder.get()
                         .serviceConfig(
                             DesktopApiSubcomponent.ServiceConfig(
@@ -162,7 +162,7 @@ class ScatterbrainSchedulerImpl @Inject constructor(
                         .build().apply {
                             desktopServer().serve()
                         }
-                )
+                )?.desktopServer()?.shutdown()
             }.ignoreElement()
             .doFinally { LOG.w("startDesktopServer completed") }
     }

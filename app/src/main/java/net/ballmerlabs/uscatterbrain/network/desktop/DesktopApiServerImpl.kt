@@ -14,7 +14,6 @@ import io.reactivex.Completable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.disposables.Disposable
-import io.reactivex.subjects.BehaviorSubject
 import io.reactivex.subjects.PublishSubject
 import kotlinx.collections.immutable.toImmutableList
 import net.ballmerlabs.scatterbrainsdk.PairingStage
@@ -45,7 +44,6 @@ import net.ballmerlabs.uscatterbrain.util.scatterLog
 import scatterbrain.Scatterbrain
 import java.net.Inet6Address
 import java.net.Socket
-import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -68,7 +66,7 @@ class DesktopApiServerImpl @Inject constructor(
     private val connectivityManager: ConnectivityManager,
     @Named(DesktopApiSubcomponent.NamedSchedulers.API_SERVER_SCHEDULER) val scheduler: Scheduler,
     @Named(DesktopApiSubcomponent.NamedSchedulers.API_WRITE_SCHEDULER) val writeScheduler: Scheduler,
-    @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) val timeoutScheduler: Scheduler
+    @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) val timeoutScheduler: Scheduler,
 ) : DesktopApiServer {
 
     private val LOG by scatterLog()
@@ -109,8 +107,9 @@ class DesktopApiServerImpl @Inject constructor(
     override fun broadcastIdentities(identities: List<IdentityPacket>): Completable {
         return Completable.fromAction {
             sessionState.eventState.forEach { (k, v) ->
-                v.onEvent(DesktopEvent.fromIdentities(
-                    identities
+                v.onEvent(
+                    DesktopEvent.fromIdentities(
+                        identities
                         .filter { n -> !n.isEnd }
                         .map { n ->
                             DesktopApiIdentity(
@@ -155,16 +154,18 @@ class DesktopApiServerImpl @Inject constructor(
             scheduler
         )
             .flatMap { v ->
-                val client =  DesktopClient(
-                    session = UUID.randomUUID(),
-                    key = kp.privkey,
-                    name = "",
-                    pubkey = kp.pubkey,
-                    remotekey = v.pubkey,
-                    paired = false
-                )
+                datastore.desktopClientDao().getClientByPubkey(v.pubkey).defaultIfEmpty(
+                    DesktopClient(
+                        session = UUID.randomUUID(),
+                        key = kp.privkey,
+                        name = "",
+                        pubkey = kp.pubkey,
+                        remotekey = v.pubkey,
+                        paired = false
+                    )
+                ).flatMapSingle { client ->
                     LOG.v("got client from db ${client.paired}")
-                    val sessionConfig = kp.session(v.pubkey, v.remoteEphemeral, client )
+                    val sessionConfig = kp.session(v.pubkey, v.remoteEphemeral, client)
                     val stateEntry = sessionState.eventState.compute(v.pubkey.b64()) { k, v ->
                         when (v) {
                             null -> StateEntry()
@@ -199,7 +200,7 @@ class DesktopApiServerImpl @Inject constructor(
                     if (!resp) throw IllegalStateException("failed to sign")
 
                     PairingAck(
-                        pubkey = kp.pubkey, 
+                        pubkey = kp.pubkey,
                         session = client.getHeader(0),
                         ephemeralKey = client.ephemeral.pubkey,
                         sig = sig
@@ -207,6 +208,7 @@ class DesktopApiServerImpl @Inject constructor(
                         .flatMapCompletable { s -> s }
                         .toSingleDefault(session)
                 }
+            }
 
     }
 
@@ -222,7 +224,13 @@ class DesktopApiServerImpl @Inject constructor(
                     // first database write for this client: only after the user accepted the
                     // pairing dialog on this device, so unconfirmed clients never create rows
                     datastore.desktopClientDao().upsertClient(session.db)
-                        .andThen(sbDatatore.addACLs(session.db.name, session.db.remotekey.b64(), desktop = true))
+                        .andThen(
+                            sbDatatore.addACLs(
+                                session.db.name,
+                                session.db.remotekey.b64(),
+                                desktop = true
+                            )
+                        )
                 } else {
                     Completable.complete()
                 }
@@ -279,8 +287,9 @@ class DesktopApiServerImpl @Inject constructor(
                 identity = session.fingerprint
             )
         )
-        return  datastore.desktopClientDao().updateClient(session.db).andThen(
-            session.encrypt(AckPacket.newBuilder(true).build()))
+        return datastore.desktopClientDao().updateClient(session.db).andThen(
+            session.encrypt(AckPacket.newBuilder(true).build())
+        )
 
     }
 
@@ -303,41 +312,43 @@ class DesktopApiServerImpl @Inject constructor(
                     handleKeyExchange(s.socket, kp)
                         .timeout(60, TimeUnit.SECONDS, timeoutScheduler)
                         .flatMapCompletable { session ->
-                        session.session().parseTypePrefix(s.socket.getInputStream(), scheduler)
-                            .repeat()
-                            .retry { p -> when(p) {
-                                is SecurityException -> true
-                                is MessageValidationException -> true
-                                else -> false
-                            } }
-                            .flatMapCompletable { v ->
-                                LOG.v("got packet type ${v.type}")
-                                when (v.type) {
-                                    Scatterbrain.MessageType.PAIRING_REQUEST -> handlePairingRequest(
-                                        v.get(),
-                                        session.session()
-                                    )
-
-                                    Scatterbrain.MessageType.PAIRING_SYNACK -> handlePairingSynAck(
-                                        v.get(),
-                                        session.session()
-                                    )
-
-                                    else ->  if (session.session().db.paired)
-                                        session.session().handleMessage(v)
-                                    else
-                                        session.session()
-                                            .encrypt(
-                                                AckPacket.newBuilder(false)
-                                                    .setMessage("not authorized")
-                                                    .build()
-                                            )
+                            session.session().parseTypePrefix(s.socket.getInputStream(), scheduler)
+                                .repeat()
+                                .retry { p ->
+                                    when (p) {
+                                        is SecurityException -> true
+                                        is MessageValidationException -> true
+                                        else -> false
+                                    }
                                 }
-                            }
-                    }.doOnError { err ->
-                        LOG.e("error in desktop client stream: $err")
-                        err.printStackTrace()
-                    }
+                                .flatMapCompletable { v ->
+                                    LOG.v("got packet type ${v.type}")
+                                    when (v.type) {
+                                        Scatterbrain.MessageType.PAIRING_REQUEST -> handlePairingRequest(
+                                            v.get(),
+                                            session.session()
+                                        )
+
+                                        Scatterbrain.MessageType.PAIRING_SYNACK -> handlePairingSynAck(
+                                            v.get(),
+                                            session.session()
+                                        )
+
+                                        else -> if (session.session().db.paired)
+                                            session.session().handleMessage(v)
+                                        else
+                                            session.session()
+                                                .encrypt(
+                                                    AckPacket.newBuilder(false)
+                                                        .setMessage("not authorized")
+                                                        .build()
+                                                )
+                                    }
+                                }
+                        }.doOnError { err ->
+                            LOG.e("error in desktop client stream: $err")
+                            err.printStackTrace()
+                        }
                         .onErrorComplete()
                 }
             }
