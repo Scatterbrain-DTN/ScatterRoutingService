@@ -23,6 +23,7 @@ import net.ballmerlabs.scatterbrainsdk.ScatterbrainApi
 import net.ballmerlabs.scatterbrainsdk.ScatterbrainBroadcastReceiver
 import net.ballmerlabs.scatterproto.MessageValidationException
 import net.ballmerlabs.scatterproto.ScatterSerializable
+import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
@@ -46,6 +47,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Named
@@ -65,6 +67,7 @@ class DesktopApiServerImpl @Inject constructor(
     private val connectivityManager: ConnectivityManager,
     @Named(DesktopApiSubcomponent.NamedSchedulers.API_SERVER_SCHEDULER) val scheduler: Scheduler,
     @Named(DesktopApiSubcomponent.NamedSchedulers.API_WRITE_SCHEDULER) val writeScheduler: Scheduler,
+    @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) val timeoutScheduler: Scheduler
 ) : DesktopApiServer {
 
     private val LOG by scatterLog()
@@ -287,6 +290,7 @@ class DesktopApiServerImpl @Inject constructor(
                 LOG.v("got desktop connection ${s.socket.remoteSocketAddress}")
                 state.getKeypair().flatMapCompletable { kp ->
                     handleKeyExchange(s.socket, kp)
+                        .timeout(60, TimeUnit.SECONDS, timeoutScheduler)
                         .flatMapCompletable { session ->
                         session.session().parseTypePrefix(s.socket.getInputStream(), scheduler)
                             .repeat()
