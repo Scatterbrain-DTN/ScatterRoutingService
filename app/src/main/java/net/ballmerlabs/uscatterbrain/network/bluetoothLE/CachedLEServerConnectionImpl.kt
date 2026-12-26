@@ -84,7 +84,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
                 Single.just(item)
             } else {
                 luidRegisteredSubject
-                    .takeUntil { v -> v.first == luid }
+                    .filter { v -> v.first == luid }
                     .map { v -> v.second }
                     .timeout(20, TimeUnit.SECONDS, timeoutScheduler)
                     .firstOrError()
