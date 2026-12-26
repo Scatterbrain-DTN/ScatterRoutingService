@@ -696,7 +696,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     override fun getDefaultMerkleRoot(): Maybe<ByteArray> {
         return Maybe.defer {
             val root = mDatastore.merkleDao().getRootSync()?.hash
-            if (root!= null) {
+            if (root != null) {
                 Maybe.just(root)
             } else {
                 Maybe.empty()
@@ -1313,7 +1313,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
 
     fun insertMerkle(message: HashlessScatterMessage) {
         mDatastore.merkleDao().getLock().withLock {
-           mDatastore.merkleDao().insert(message.fileGlobalHash, message.messageID!!)
+            mDatastore.merkleDao().insert(message.fileGlobalHash, message.messageID!!)
         }
     }
 
@@ -1341,7 +1341,11 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                     }
 
                 }
-                LOG.e("rebuild start rehash: hash ${mDatastore.merkleDao().getDefaultRoot().blockingGet().id}")
+                LOG.e(
+                    "rebuild start rehash: hash ${
+                        mDatastore.merkleDao().getDefaultRoot().blockingGet().id
+                    }"
+                )
                 mDatastore.merkleDao().merkleRehashUnlocked(databaseScheduler).blockingAwait()
                 val n = mDatastore.merkleDao().getDefaultRoot().blockingGet()
                 LOG.e("rebuild finished: hash ${n.hash?.toHexString()}, ${n.id}")
@@ -1706,19 +1710,16 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                             .doOnSubscribe { LOG.v("starting background file insert") }
                             .doOnError { err -> LOG.e("background file insert error: $err") }
                             .flatMapCompletable { count ->
-                                if (!(rehashWait.value ?: false)) {
-                                    rehashMerkle()
-                                } else {
-                                    Completable.complete()
-                                }.concatWith(
-                                    scheduler.get().broadcastTransactionResult(
-                                        HandshakeResult(
-                                            0,
-                                            count.toInt(),
-                                            HandshakeResult.TransactionStatus.STATUS_SUCCESS
+                                advertiser.setAdvertisingLuid()
+                                    .concatWith(
+                                        scheduler.get().broadcastTransactionResult(
+                                            HandshakeResult(
+                                                0,
+                                                count.toInt(),
+                                                HandshakeResult.TransactionStatus.STATUS_SUCCESS
+                                            )
                                         )
                                     )
-                                )
                             }
 
                             .doFinally {
@@ -1822,7 +1823,8 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             )
 
         if (Migrate30.pending) {
-            disposable.add(rebuildMerkle().subscribe(
+            disposable.add(
+                rebuildMerkle().subscribe(
                 { LOG.v("Migrate30 rebuilt merkle") },
                 { err -> LOG.e("Migrate30 failed to rebuild merkle") }
             ))
