@@ -7,6 +7,7 @@ import com.polidea.rxandroidble2.RxBleDevice
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Flowable
+import io.reactivex.Maybe
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.disposables.CompositeDisposable
@@ -40,7 +41,7 @@ data class QueueItem(
 data class SessionHandle(
     val disposable: Disposable,
     val subject: BehaviorSubject<QueueItem>,
-    val characteristic: OwnedCharacteristic
+    val characteristic: OwnedCharacteristic,
 )
 
 /**
@@ -55,7 +56,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
     private val firebaseWrapper: FirebaseWrapper,
     @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) private val timeoutScheduler: Scheduler,
     @Named(RoutingServiceComponent.NamedSchedulers.BLE_CALLBACKS) private val callbackScheduler: Scheduler,
-    private val advertiser: Advertiser
+    private val advertiser: Advertiser,
 ) : CachedLeServerConnection {
 
     override val mtu: AtomicInteger = AtomicInteger(23)
@@ -67,7 +68,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
     private val cookieCompleteRelay = PublishRelay.create<Pair<Int, Throwable?>>()
     private val packetQueueLock = Any()
     private val luidRegisteredSubject =
-        PublishSubject.create<Pair<UUID, BehaviorSubject<QueueItem>>>()
+        PublishSubject.create<Pair<UUID, BehaviorSubject<QueueItem>>>().toSerialized()
     private val busySubject = BehaviorSubject.create<Boolean>()
 
     private fun getCookie(): Int {
@@ -76,20 +77,71 @@ class CachedLEServerConnectionImpl @Inject constructor(
         }
     }
 
-    private fun awaitLuidRegistered(luid: UUID): Single<BehaviorSubject<QueueItem>> {
-        return Single.defer {
-            val item = packetQueue[luid]?.subject
-            LOG.v("awaiting luid registration for luid $luid $item")
-            if (item != null) {
-                Single.just(item)
-            } else {
-                luidRegisteredSubject
-                    .filter { v -> v.first == luid }
-                    .map { v -> v.second }
-                    .timeout(20, TimeUnit.SECONDS, timeoutScheduler)
-                    .firstOrError()
-            }
+    private fun awaitLuidRegistered(luid: UUID): Single<BehaviorSubject<QueueItem>> =
+        luidRegisteredSubject
+            .filter { it.first == luid }
+            .map { it.second }
+            .mergeWith(Maybe.fromCallable { packetQueue[luid]?.subject })
+            .timeout(20, TimeUnit.SECONDS, timeoutScheduler)
+            .firstOrError()
+
+    private fun buildSessionHandle(
+        luid: UUID,
+        device: RxBleDevice,
+        characteristic: OwnedCharacteristic,
+    ): SessionHandle {
+        val subject = BehaviorSubject.create<QueueItem>()
+        val notif = connection.setupIndication(
+            characteristic.uuid,
+            subject.toFlowable(BackpressureStrategy.BUFFER)
+                .concatMap { item ->
+                    if (!characteristic.isLocked()) {
+                        Flowable.error(IllegalStateException("characteristic not owned"))
+                    } else {
+                        val mtu = mtu.get() - 3
+                        LOG.e("packet! ${item.packet.type} MTU: $mtu")
+                        item.packet.writeToStream(mtu)
+                            .flatMapPublisher { v -> v }
+                            .doOnComplete {
+                                LOG.e("packet write complete for ${item.packet.type} ")
+                                cookieCompleteRelay.accept(Pair(item.cookie, null))
+                            }
+                            .doOnError { err ->
+                                cookieCompleteRelay.accept(Pair(item.cookie, err))
+                            }
+                    }
+                }
+                .doOnError { err -> LOG.e("server notification error for $luid $err") },
+            device
+        )
+            .doFinally { characteristic.release() }
+            .subscribe(
+                { LOG.e("notification for $luid completed") },
+                { err -> LOG.e("notification for $luid error $err") }
+            )
+        return SessionHandle(subject = subject, disposable = notif, characteristic = characteristic)
+    }
+
+    private fun registerLuid(
+        luid: UUID,
+        device: RxBleDevice,
+        characteristic: OwnedCharacteristic,
+    ): BehaviorSubject<QueueItem> {
+        var created: SessionHandle? = null
+        val handle = packetQueue.computeIfAbsent(luid) {
+            buildSessionHandle(luid, device, characteristic).also {
+                created = it
+            }  // existing setupIndication body
         }
+        created?.let {
+            luidRegisteredSubject.onNext(
+                Pair(
+                    luid,
+                    it.subject
+                )
+            )
+        }      // announce after the put
+        return handle.subject
     }
 
     override fun reset() {
@@ -111,62 +163,62 @@ class CachedLEServerConnectionImpl @Inject constructor(
         d?.subject?.onComplete()
         d?.disposable?.dispose()
     }
-
-    private fun registerLuid(
-        luid: UUID,
-        device: RxBleDevice,
-        characteristic: OwnedCharacteristic
-    ): BehaviorSubject<QueueItem> {
-        LOG.e("registering luid $luid ${characteristic.uuid}")
-        val q = when (val q = packetQueue[luid]) {
-            null -> {
-                val subject = BehaviorSubject.create<QueueItem>()
-                val notif = connection.setupIndication(
-                    characteristic.uuid,
-                    subject.toFlowable(BackpressureStrategy.BUFFER)
-                        .concatMap { item ->
-                            if (!characteristic.isLocked()) {
-                                Flowable.error(IllegalStateException("characteristic not owned"))
-                            } else {
-                                val mtu = mtu.get() - 3
-                                LOG.e("packet! ${item.packet.type} MTU: $mtu")
-                                item.packet.writeToStream(mtu)
-                                    .flatMapPublisher { v -> v }
-                                    .doOnComplete {
-                                        LOG.e("packet write complete for ${item.packet.type} ")
-                                        cookieCompleteRelay.accept(Pair(item.cookie, null))
-                                    }
-                                    .doOnError { err ->
-                                        cookieCompleteRelay.accept(Pair(item.cookie, err))
-                                    }
-                            }
-
-                        }
-                        .doOnError { err -> LOG.e("server notification error for $luid $err") },
-                    device
-                )
-                    .doFinally {
-                        LOG.w("releasing characteristic ${characteristic.uuid}")
-                        characteristic.release()
-                    }
-                    .subscribe(
-                        { LOG.e("notification for $luid completed") },
-                        { err -> LOG.e("notification for $luid error $err") }
-                    )
-                val sub = SessionHandle(
-                    subject = subject,
-                    disposable = notif,
-                    characteristic = characteristic
-                )
-                luidRegisteredSubject.onNext(Pair(luid, sub.subject))
-                packetQueue[luid] = sub
-                sub
-            }
-
-            else -> q
-        }
-        return q.subject
-    }
+//
+//    private fun registerLuid(
+//        luid: UUID,
+//        device: RxBleDevice,
+//        characteristic: OwnedCharacteristic
+//    ): BehaviorSubject<QueueItem> {
+//        LOG.e("registering luid $luid ${characteristic.uuid}")
+//        val q = when (val q = packetQueue[luid]) {
+//            null -> {
+//                val subject = BehaviorSubject.create<QueueItem>()
+//                val notif = connection.setupIndication(
+//                    characteristic.uuid,
+//                    subject.toFlowable(BackpressureStrategy.BUFFER)
+//                        .concatMap { item ->
+//                            if (!characteristic.isLocked()) {
+//                                Flowable.error(IllegalStateException("characteristic not owned"))
+//                            } else {
+//                                val mtu = mtu.get() - 3
+//                                LOG.e("packet! ${item.packet.type} MTU: $mtu")
+//                                item.packet.writeToStream(mtu)
+//                                    .flatMapPublisher { v -> v }
+//                                    .doOnComplete {
+//                                        LOG.e("packet write complete for ${item.packet.type} ")
+//                                        cookieCompleteRelay.accept(Pair(item.cookie, null))
+//                                    }
+//                                    .doOnError { err ->
+//                                        cookieCompleteRelay.accept(Pair(item.cookie, err))
+//                                    }
+//                            }
+//
+//                        }
+//                        .doOnError { err -> LOG.e("server notification error for $luid $err") },
+//                    device
+//                )
+//                    .doFinally {
+//                        LOG.w("releasing characteristic ${characteristic.uuid}")
+//                        characteristic.release()
+//                    }
+//                    .subscribe(
+//                        { LOG.e("notification for $luid completed") },
+//                        { err -> LOG.e("notification for $luid error $err") }
+//                    )
+//                val sub = SessionHandle(
+//                    subject = subject,
+//                    disposable = notif,
+//                    characteristic = characteristic
+//                )
+//                luidRegisteredSubject.onNext(Pair(luid, sub.subject))
+//                packetQueue[luid] = sub
+//                sub
+//            }
+//
+//            else -> q
+//        }
+//        return q.subject
+//    }
 
     /**
      * when a client reads from the semaphor characteristic, we need to
@@ -194,7 +246,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
     override fun <T : Message> serverNotify(
         packet: ScatterSerializable<T>,
         luid: UUID,
-        remoteDevice: RxBleDevice
+        remoteDevice: RxBleDevice,
     ): Completable {
         return Completable.defer {
             if (packet.validate()) {
@@ -295,11 +347,11 @@ class CachedLEServerConnectionImpl @Inject constructor(
                                     )
                                 }.subscribeOn(callbackScheduler)
                                     .andThen(
-                                    req.sendReply(
-                                        byteArrayOf(),
-                                        BluetoothGatt.GATT_SUCCESS
+                                        req.sendReply(
+                                            byteArrayOf(),
+                                            BluetoothGatt.GATT_SUCCESS
+                                        )
                                     )
-                                )
                             } else {
                                 Completable.complete()
                             }
