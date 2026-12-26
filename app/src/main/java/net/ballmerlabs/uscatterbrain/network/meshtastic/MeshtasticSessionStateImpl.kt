@@ -402,6 +402,9 @@ class MeshtasticSessionStateImpl @Inject constructor(
                                 end = hub.last
                             )
                         }
+                        .switchIfEmpty(Flowable.fromCallable {
+                            MeshtasticMerklePacket(seq = 0, hashes = listOf(), end = true)
+                        })
                         .doOnNext { v -> log.v("sending merkle packet hashes=${v.hashes.size} end=${v.end} size=${v.packet.serializedSize}") }
                         .doOnComplete { log.w("merkle hubs completed") }
                         .map { v ->
