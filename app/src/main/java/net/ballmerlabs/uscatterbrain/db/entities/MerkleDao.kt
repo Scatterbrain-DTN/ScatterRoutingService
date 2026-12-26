@@ -158,7 +158,7 @@ abstract class MerkleDao {
             WHERE bundle IN parent
             AND (:flag IS NULL OR (SELECT COUNT(*) FROM (SELECT(:flag) INTERSECT SELECT flagKey FROM message_flags WHERE parentMessage = messageID)) > 0)
             AND (:fileSize IS NULL OR fileSize <= :fileSize)
-            ORDER BY fileSize ASC, shareCount ASC LIMIT :count
+            ORDER BY shareCount ASC, ABS(RANDOM()) % (fileSize / :jitter + 1) ASC LIMIT :count
     """
     )
     abstract fun getTopRandomExcludingHash(
@@ -167,6 +167,7 @@ abstract class MerkleDao {
         hashes: List<ByteArray>,
         flag: List<Int>? = null,
         fileSize: Long? = null,
+        jitter: Int = 4096,
     ): Single<List<DbMessage>>
 
     @Query("SELECT * FROM bundles WHERE hash NOT IN (:hashes)")

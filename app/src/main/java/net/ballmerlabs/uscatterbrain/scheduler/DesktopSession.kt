@@ -54,7 +54,6 @@ class DesktopSession @Inject constructor(
     val context: Context,
     val state: DesktopApiSessionState,
     @Named(DesktopSessionSubcomponent.NamedSchedulers.API_SESSION_WRITE_SCHED) val writeScheduler: Scheduler,
-    @Named(DesktopApiSubcomponent.NamedSchedulers.API_SERVER_SCHEDULER) val readScheduler: Scheduler,
     val backend: RoutingServiceBackend,
     val scatterbrainDatastore: ScatterbrainDatastore,
     val stateEntry: StateEntry,

@@ -121,23 +121,26 @@ abstract class ScatterMessageDao {
     @Transaction
     @Query(
         "SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE globalhash NOT IN (:globalhashes)" +
-                "ORDER BY fileSize ASC, shareCount ASC LIMIT :count"
+                "ORDER BY shareCount ASC, ABS(RANDOM()) % (fileSize / :jitter + 1) ASC LIMIT :count"
     )
     abstract fun getTopRandomExcludingHash(
         count: Int,
         globalhashes: List<ByteArray>,
+        jitter: Int = 4096
     ): Single<List<DbMessage>>
 
     @Transaction
     @Query(
         "SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash " +
                 "WHERE fileGlobalHash NOT IN (:globalhashes)" +
-                "AND fileSize < :sizeLimit ORDER BY fileSize ASC, shareCount ASC LIMIT :count"
+                "AND fileSize < :sizeLimit " +
+                "ORDER BY shareCount ASC, ABS(RANDOM()) % (fileSize / :jitter + 1) ASC LIMIT :count"
     )
     abstract fun getTopRandomExcludingHash(
         count: Int,
         globalhashes: List<ByteArray>,
         sizeLimit: Long,
+        jitter: Int = 4096
     ): Single<List<DbMessage>>
 
     @Transaction
