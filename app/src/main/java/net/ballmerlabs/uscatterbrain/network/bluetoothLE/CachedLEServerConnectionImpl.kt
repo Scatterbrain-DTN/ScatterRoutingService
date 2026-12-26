@@ -140,7 +140,9 @@ class CachedLEServerConnectionImpl @Inject constructor(
                     it.subject
                 )
             )
-        }      // announce after the put
+        }
+        if(created == null) characteristic.release()
+        // announce after the put
         return handle.subject
     }
 
