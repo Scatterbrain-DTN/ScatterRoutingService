@@ -29,6 +29,7 @@ import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
 import net.ballmerlabs.uscatterbrain.network.b64
+import net.ballmerlabs.uscatterbrain.network.desktop.entity.DesktopClient
 import net.ballmerlabs.uscatterbrain.network.proto.AckPacket
 import net.ballmerlabs.uscatterbrain.network.proto.DesktopEvent
 import net.ballmerlabs.uscatterbrain.network.proto.FinalResult
@@ -154,7 +155,14 @@ class DesktopApiServerImpl @Inject constructor(
             scheduler
         )
             .flatMap { v ->
-                datastore.desktopClientDao().upsertClient(v.pubkey, kp).flatMap { client ->
+                val client =  DesktopClient(
+                    session = UUID.randomUUID(),
+                    key = kp.privkey,
+                    name = "",
+                    pubkey = kp.pubkey,
+                    remotekey = v.pubkey,
+                    paired = false
+                )
                     LOG.v("got client from db ${client.paired}")
                     val sessionConfig = kp.session(v.pubkey, v.remoteEphemeral, client )
                     val stateEntry = sessionState.eventState.compute(v.pubkey.b64()) { k, v ->
@@ -199,7 +207,7 @@ class DesktopApiServerImpl @Inject constructor(
                         .flatMapCompletable { s -> s }
                         .toSingleDefault(session)
                 }
-            }
+
     }
 
     private fun handlePairingSynAck(
@@ -211,10 +219,13 @@ class DesktopApiServerImpl @Inject constructor(
                 LOG.v("updating paired: ${v.second} ${session.db.name}")
                 session.db.paired = v.second
                 val c = if (v.second) {
-                    sbDatatore.addACLs(session.db.name, session.db.remotekey.b64(), desktop = true)
+                    // first database write for this client: only after the user accepted the
+                    // pairing dialog on this device, so unconfirmed clients never create rows
+                    datastore.desktopClientDao().upsertClient(session.db)
+                        .andThen(sbDatatore.addACLs(session.db.name, session.db.remotekey.b64(), desktop = true))
                 } else {
                     Completable.complete()
-                }.andThen(datastore.desktopClientDao().updateClient(session.db))
+                }
                 c.toSingleDefault(v)
             }
             .flatMapCompletable { v ->

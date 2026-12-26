@@ -39,6 +39,8 @@ interface DesktopClientDao {
 
     }
 
+    fun upsertClient(client: DesktopClient): Completable = insertClient(client)
+
     @Update
     fun updateClient(client: DesktopClient): Completable
 
