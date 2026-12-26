@@ -30,6 +30,7 @@ import net.ballmerlabs.uscatterbrain.db.entities.DiskFile
 import net.ballmerlabs.uscatterbrain.db.entities.GlobalHash
 import net.ballmerlabs.uscatterbrain.db.entities.HashlessScatterMessage
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
+import net.ballmerlabs.uscatterbrain.db.entities.MessageFlags
 import net.ballmerlabs.uscatterbrain.db.entities.bit
 import net.ballmerlabs.uscatterbrain.db.getGlobalHash
 import net.ballmerlabs.uscatterbrain.db.migration.Migrate30
@@ -57,6 +58,7 @@ import java.util.BitSet
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.TimeoutException
+import scatterbrain.Transfer
 import kotlin.concurrent.withLock
 
 @RunWith(AndroidJUnit4ClassRunner::class)
@@ -1124,5 +1126,57 @@ class DatastoreTest {
             // static: left set, every later ScatterbrainDatastoreImpl in this process starts an async rebuild
             Migrate30.pending = false
         }
+    }
+
+    private fun insertFlaggedMessage(vararg flags: Int): Long {
+        val body = ByteBuffer.allocate(Long.SIZE_BYTES).apply { putLong(fakeMessageVal++) }.array()
+        val globalHash = getGlobalHash(listOf(body))
+        val m = database.scatterMessageDao().insertMessage(DbMessage(
+            message = HashlessScatterMessage(
+                body = body,
+                application = "test",
+                sig = null,
+                sessionid = 0,
+                extension = "test",
+                sendDate = Date().time,
+                receiveDate = Date().time,
+                fileGlobalHash = globalHash,
+                fileSize = 0,
+                packageName = "test",
+            ),
+            recipient_fingerprints = listOf(),
+            identity_fingerprints = listOf(),
+            file = DiskFile(GlobalHash(globalHash, ""), messageHashes = listOf()),
+            flags = flags.map { f -> MessageFlags(flagKey = f) }
+        )).blockingGet()
+        val dao = database.merkleDao()
+        dao.getLock().withLock { dao.insert(globalHash, m.messageID!!) }
+        return m.messageID!!
+    }
+
+    @Test
+    fun getTopRandomExcludingHashFiltersOnAnyFlag() {
+        val plaintext = Transfer.MessageFlag.PLAINTEXT_VALUE
+        val meshtastic = Transfer.MessageFlag.FORWARD_MESHTASTIC_VALUE
+        val none = insertFlaggedMessage()
+        val p = insertFlaggedMessage(plaintext)
+        val m = insertFlaggedMessage(meshtastic)
+        val both = insertFlaggedMessage(plaintext, meshtastic)
+
+        val dao = database.merkleDao()
+        val root = dao.getRootSync()!!
+        fun ids(flag: List<Int>?) = dao.getTopRandomExcludingHash(root.id!!, 100, listOf(), flag)
+            .blockingGet()
+            .map { v -> v.message.messageID!! }
+            .toSet()
+
+        assertEquals(setOf(none, p, m, both), ids(null))
+        assertEquals(setOf(m, both), ids(listOf(meshtastic)))
+        // two flags: any match, no duplicates (this was "row value misused" with INTERSECT)
+        assertEquals(setOf(p, m, both), ids(listOf(plaintext, meshtastic)))
+        assertEquals(3, dao.getTopRandomExcludingHash(root.id!!, 100, listOf(), listOf(plaintext, meshtastic))
+            .blockingGet().size)
+        // empty list matches nothing (this was a syntax error)
+        assertEquals(setOf<Long>(), ids(listOf()))
     }
 }
