@@ -80,7 +80,7 @@ class DesktopSession @Inject constructor(
             inputStream,
             scheduler
         ).map { cm ->
-            cm.decryptTypePrefix(tx)
+            cm.decryptTypePrefix(rx)
         }
     }
 
@@ -275,7 +275,7 @@ class DesktopSession @Inject constructor(
     @OptIn(ExperimentalAtomicApi::class)
     fun <T : MessageLite, U : ScatterSerializable<T>> encrypt(message: U): Completable {
         return Completable.defer {
-            CryptoMessage.fromMessage(rx, message, nonce.fetchAndIncrement())
+            CryptoMessage.fromMessage(tx, message, nonce.fetchAndIncrement())
                 .writeToStream(socket.getOutputStream(), writeScheduler)
                 .flatMapCompletable { v -> v }
                 .doOnError { err -> "failed to encrypt: $err" }
@@ -292,7 +292,7 @@ class DesktopSession @Inject constructor(
             inputStream,
             scheduler
         ).map { cm ->
-            val v = cm.decrypt(parser, tx)
+            val v = cm.decrypt(parser, rx)
             T::class.java.getConstructor(V::class.java).newInstance(v)
         }
     }
