@@ -245,7 +245,7 @@ class AdvertiserImpl @Inject constructor(
                     }
                 }
 
-        }
+        }.timeout(25, TimeUnit.SECONDS, timeoutScheduler)
     }
 
 
