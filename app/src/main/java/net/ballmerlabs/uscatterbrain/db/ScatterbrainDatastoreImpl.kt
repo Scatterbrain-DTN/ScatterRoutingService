@@ -694,20 +694,14 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     }
 
     override fun getDefaultMerkleRoot(): Maybe<ByteArray> {
-        return mDatastore.merkleDao().getRootsRandom()
-            .flatMapMaybe { v -> when(v.size) {
-                0 -> Maybe.empty()
-                else -> {
-                    val hash = v.first { v -> v.hash != null }.hash
-                    if (hash != null) {
-                        Maybe.just(hash)
-                    } else {
-                        Maybe.empty()
-                    }
-                }
-            } }
-            .doOnSuccess { v -> LOG.v("getDefaultMerkle ${v.toHexString()}") }
-            .subscribeOn(databaseScheduler)
+        return Maybe.defer {
+            val root = mDatastore.merkleDao().getRootSync()?.hash
+            if (root!= null) {
+                Maybe.just(root)
+            } else {
+                Maybe.empty()
+            }
+        }.subscribeOn(databaseScheduler)
     }
 
     override fun getMerkleHubs(remote: Flowable<ByteArray>, limit: Int?): Single<HubResponse> {
@@ -1348,9 +1342,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
 
                 }
                 LOG.e("rebuild start rehash: hash ${mDatastore.merkleDao().getDefaultRoot().blockingGet().id}")
-                LOG.e("before rehash roots=${mDatastore.merkleDao().getRootsRandom().blockingGet().size}")
                 mDatastore.merkleDao().merkleRehashUnlocked(databaseScheduler).blockingAwait()
-                LOG.e("after rehash roots=${mDatastore.merkleDao().getRootsRandom().blockingGet().size}")
                 val n = mDatastore.merkleDao().getDefaultRoot().blockingGet()
                 LOG.e("rebuild finished: hash ${n.hash?.toHexString()}, ${n.id}")
             }

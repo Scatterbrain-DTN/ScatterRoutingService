@@ -174,34 +174,8 @@ abstract class MerkleDao {
     abstract fun testBundlesExcludingHash(hashes: List<ByteArray>): List<MerkleBundle>
 
     fun getDefaultRoot(): Single<MerkleBundle> {
-        return getRootsRandom().flatMapObservable { v -> Observable.fromIterable(v) }
-            .firstElement()
-            .switchIfEmpty(Single.defer {
-                val bundle = MerkleBundle(
-                    hash = null,
-                    depth = 0,
-                    dirty = true,
-                    key = byteArrayOf()
-                )
-                insertBundleEntity(bundle).map { id ->
-                    log.e("creating root $id")
-                    bundle.apply {
-                        this.id = id
-                    }
-                }
-            })
-
-    }
-
-
-    fun getRootsRandom(): Single<List<MerkleBundle>> {
-        return lock.withLock {
-            val root = getRootSync()
-            if (root != null) {
-                Single.just(listOf(root))
-            } else {
-                Single.just(listOf())
-            }
+        return Single.fromCallable {
+            getOrCreateRoot()
         }
     }
 
