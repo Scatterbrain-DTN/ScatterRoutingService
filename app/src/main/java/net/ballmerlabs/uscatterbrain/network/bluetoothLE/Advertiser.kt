@@ -1,7 +1,11 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE
 
 import android.app.PendingIntent
+import com.goterl.lazysodium.interfaces.GenericHash
 import io.reactivex.Completable
+import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
+import net.ballmerlabs.uscatterbrain.util.toBytes
+import java.security.SecureRandom
 import java.util.UUID
 
 interface Advertiser {
@@ -54,5 +58,32 @@ interface Advertiser {
     companion object {
         val LUID_DATA = UUID.fromString("0000FC87-0000-1000-8000-00805F9B34FB")
         val MERKLE_DATA = UUID.fromString("5878403B-C8AB-4F00-9E23-5DFDF35C3FC5")
+
+        /** Bytes of the root tag advertised in MERKLE_DATA */
+        const val ROOT_TAG_SIZE = 8
+
+        private val random = SecureRandom()
+
+        /**
+         * To avoid passive observers identifying our router across luid randmizes
+         * by the merkle hash, we salt using our current luid.
+         *
+         * This does not fully protect against a hostile entity connecting and learning
+         * our merkle hash, but it does self-heal after the hash changes in future
+         */
+        fun rootTag(root: ByteArray?, advertisedLuid: UUID): ByteArray {
+            if (root == null) {
+                return ByteArray(ROOT_TAG_SIZE).also { random.nextBytes(it) }
+            }
+            val key = advertisedLuid.toBytes()
+            val out = ByteArray(GenericHash.BLAKE2B_BYTES_MIN)
+            if (LibsodiumInterface.sodium.crypto_generichash(
+                    out, out.size, root, root.size.toLong(), key, key.size
+                ) != 0
+            ) {
+                throw IllegalStateException("failed to compute root tag")
+            }
+            return out.copyOf(ROOT_TAG_SIZE)
+        }
     }
 }

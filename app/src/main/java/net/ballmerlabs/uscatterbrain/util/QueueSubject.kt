@@ -6,6 +6,7 @@ import io.reactivex.Single
 import org.reactivestreams.Subscription
 import java.util.Queue
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock

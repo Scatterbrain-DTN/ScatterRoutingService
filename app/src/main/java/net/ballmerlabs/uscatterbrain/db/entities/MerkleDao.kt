@@ -78,24 +78,6 @@ abstract class MerkleDao {
         parent: ByteArray,
     ): Single<MerkleBundle>
 
-    @Query(
-        """
-        UPDATE bundles SET childOne = CASE WHEN :childHash >> :pos & 1 == 1 
-            THEN :child
-            ELSE childOne
-        END, childTwo = CASE WHEN :childHash << :pos | 1 == 0 
-            THEN :child
-            ELSE childTwo
-        END WHERE id = :self
-        """
-    )
-    abstract fun updateParentFromHash(
-        childHash: ByteArray,
-        pos: Int,
-        child: Long,
-        self: Long,
-    ): Completable
-
     @Query("UPDATE bundles SET hash = :hash WHERE id = :self")
     abstract fun setBundleHash(hash: ByteArray, self: Long): Completable
 

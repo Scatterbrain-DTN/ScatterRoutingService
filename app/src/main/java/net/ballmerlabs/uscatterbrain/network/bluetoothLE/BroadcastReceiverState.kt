@@ -79,18 +79,19 @@ class BroadcastReceiverState @Inject constructor(
                             LOG.v("lock held for $luid, waiting for scan")
                         val d = batchDisposables.computeIfAbsent(luid) { d ->
                             database.merkleDao().getDefaultRoot().flatMapCompletable { root ->
-                                    val mk = ParcelUuid(MERKLE_DATA)
-                                    val remoteroot = result.scanRecord.serviceData[mk]
+                                    // the peer advertises a tag of its root keyed with its LUID, not the
+                                    // root itself: recompute ours with the same LUID to test equality
+                                    val remoteTag = result.scanRecord.serviceData[ParcelUuid(MERKLE_DATA)]
                                     if (root.hash != null &&
-                                        result.scanRecord.serviceData.containsKey(mk) &&
-                                        root.hash.contentEquals(remoteroot)
+                                        remoteTag != null &&
+                                        Advertiser.rootTag(root.hash, luid).contentEquals(remoteTag)
                                     ) {
-                                        LOG.v("luid $luid has unchanged merkle root ${remoteroot?.toHexString()}, ignoring")
+                                        LOG.v("luid $luid has the same merkle root as us, ignoring")
                                         batchDisposables.remove(luid)
                                         return@flatMapCompletable Completable.complete()
                                     }
 
-                                    LOG.w("luid $luid has merkle root ${remoteroot?.toHexString()}, attempting connection")
+                                    LOG.w("luid $luid has a different merkle root, attempting connection")
 
                                     if (leState.get().updateActive(luid)) {
                                         scatterbrainScheduler.get().acquireWakelock()

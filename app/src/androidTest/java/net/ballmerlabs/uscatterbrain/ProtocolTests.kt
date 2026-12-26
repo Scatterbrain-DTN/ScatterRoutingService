@@ -40,7 +40,10 @@ import net.ballmerlabs.uscatterbrain.network.wifidirect.WifiSessionConfig
 import net.ballmerlabs.uscatterbrain.util.QueueSubject
 import okio.ByteString.Companion.toByteString
 import org.junit.After
+import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -791,5 +794,26 @@ class ProtocolTests {
             assert(packet.provides == provides)
             assert(packet.sessionID == sessionid)
         }
+    }
+
+    @Test
+    fun rootTagTestsEqualityWithoutRevealingRoot() {
+        val root = LibsodiumInterface.merkleHash(byteArrayOf(1, 2, 3))
+        val otherRoot = LibsodiumInterface.merkleHash(byteArrayOf(4, 5, 6))
+        val luid = UUID.randomUUID()
+        val rotated = UUID.randomUUID()
+
+        val tag = Advertiser.rootTag(root, luid)
+        assertEquals(Advertiser.ROOT_TAG_SIZE, tag.size)
+        // same root, same LUID: a scanner with the same root recomputes the same tag
+        assertArrayEquals(tag, Advertiser.rootTag(root.copyOf(), luid))
+        // different root: no match
+        assertFalse(tag.contentEquals(Advertiser.rootTag(otherRoot, luid)))
+        // same root after a LUID rotation: unlinkable to the previous tag
+        assertFalse(tag.contentEquals(Advertiser.rootTag(root, rotated)))
+        // the raw root is not what gets advertised
+        assertFalse(root.copyOf(Advertiser.ROOT_TAG_SIZE).contentEquals(tag))
+        // empty store: random every time, so it never matches anyone
+        assertFalse(Advertiser.rootTag(null, luid).contentEquals(Advertiser.rootTag(null, luid)))
     }
 }

@@ -214,16 +214,15 @@ class AdvertiserImpl @Inject constructor(
                 .setIncludeTxPowerLevel(false)
                 .addServiceUuid(ParcelUuid(BluetoothLERadioModuleImpl.SERVICE_UUID_NEXT))
 
+            // tag and LUID go out in the same update: the tag is keyed with this LUID
+            val advertisedLuid = getHashLuid()
             val builder = serviceDataBuilder.addServiceData(
                 ParcelUuid(LUID_DATA),
-                getHashLuid().toBytes()
+                advertisedLuid.toBytes()
+            ).addServiceData(
+                ParcelUuid(MERKLE_DATA),
+                Advertiser.rootTag(root.hash, advertisedLuid)
             )
-
-            if (root.hash != null)
-                builder.addServiceData(
-                    ParcelUuid(MERKLE_DATA),
-                    root.hash
-                )
 
             preferences.getStringSet(
             context.getString(R.string.pref_enabled_transports), setOf("wifi", "bluetooth"))
@@ -397,16 +396,15 @@ class AdvertiserImpl @Inject constructor(
                                     .setIncludeTxPowerLevel(false)
                                     .addServiceUuid(ParcelUuid(BluetoothLERadioModuleImpl.SERVICE_UUID_NEXT))
 
+                                // tag and LUID go out in the same update: the tag is keyed with this LUID
+                                val advertisedLuid = getHashLuid()
                                 val builder = serviceDataBuilder.addServiceData(
                                     ParcelUuid(LUID_DATA),
-                                    getHashLuid().toBytes()
+                                    advertisedLuid.toBytes()
+                                ).addServiceData(
+                                    ParcelUuid(MERKLE_DATA),
+                                    Advertiser.rootTag(root.hash, advertisedLuid)
                                 )
-
-                                if (root.hash != null)
-                                    builder.addServiceData(
-                                        ParcelUuid(MERKLE_DATA),
-                                        root.hash
-                                    )
 
 
 
