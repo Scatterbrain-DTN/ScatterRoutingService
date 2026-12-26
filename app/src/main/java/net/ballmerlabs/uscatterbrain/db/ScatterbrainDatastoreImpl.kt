@@ -707,7 +707,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     override fun getMerkleHubs(remote: Flowable<ByteArray>, limit: Int?): Single<HubResponse> {
         return mDatastore.merkleDao().getDefaultRoot()
             .map { root ->
-                mDatastore.merkleDao().getHubs(root, remote, databaseScheduler, limit)
+                mDatastore.merkleDao().getHubs(root, remote, limit)
             }.subscribeOn(databaseScheduler)
     }
 

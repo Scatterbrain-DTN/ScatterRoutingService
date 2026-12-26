@@ -160,7 +160,7 @@ class GroupHandle @Inject constructor(
                                 LOG.w("remote complete")
                             }
                         
-                        val send = database.merkleDao().getHubs(root, incoming, operationsScheduler, limit = limit)
+                        val send = database.merkleDao().getHubs(root, incoming, limit = limit)
                         sendMerkleHashes(
                             socket,
                             send.hubs,

@@ -427,8 +427,7 @@ class DatastoreTest {
 
         val remote = PublishSubject.create<ByteArray>()
 
-        val iter = database.merkleDao().getHubs(root,  remote.toFlowable(BackpressureStrategy.BUFFER),
-            Schedulers.io()).hubs
+        val iter = database.merkleDao().getHubs(root,  remote.toFlowable(BackpressureStrategy.BUFFER),).hubs
             .doOnNext { i -> remote.onNext(UUID.randomUUID().toBytes()) }
             .doFinally { remote.onComplete() }
             .toList().blockingGet()
@@ -653,8 +652,7 @@ class DatastoreTest {
         val remote = PublishSubject.create<ByteArray>()
         val hubs = dao.getHubs(
             dao.getRootSync(),
-            remote.toFlowable(BackpressureStrategy.BUFFER),
-            Schedulers.io()
+            remote.toFlowable(BackpressureStrategy.BUFFER)
         ).hubs
             .doOnNext { remote.onNext(UUID.randomUUID().toBytes()) }
             .doFinally { remote.onComplete() }

@@ -414,7 +414,6 @@ abstract class MerkleDao {
     fun getHubs(
         root: MerkleBundle?,
         remote: Flowable<ByteArray>,
-        scheduler: Scheduler,
         limit: Int? = null,
     ): HubResponse {
         if (root == null)
@@ -486,7 +485,6 @@ abstract class MerkleDao {
         hubs: FlowableEmitter<MerkleElement>,
         remote: QueueSubject<RemoteItem>,
         exclude: MutableList<ByteArray>,
-        nextTheirs: MutableSet<String>,
         nextOurs: MutableSet<String>,
         count: AtomicInt = AtomicInt(0),
         scheduler: Scheduler,
@@ -524,9 +522,6 @@ abstract class MerkleDao {
             nextOurs.add(item.item.toHexString())
         }
 
-
-        nextTheirs.add(hash.toHexString())
-
         if (childOneHub != null) {
             //    log.v("getHubs: ${root.id} ${childOneHub.hash?.toHexString()}")
             getHubs(
@@ -535,7 +530,6 @@ abstract class MerkleDao {
                 hubs,
                 remote,
                 exclude,
-                nextTheirs,
                 nextOurs,
                 count,
                 scheduler,
@@ -552,7 +546,6 @@ abstract class MerkleDao {
                 hubs,
                 remote,
                 exclude,
-                nextTheirs,
                 nextOurs,
                 count,
                 scheduler,
