@@ -644,30 +644,30 @@ class ScatterRoutingService : LifecycleService() {
             val deathSetup = setupDeathRecipient(handle, binderCallback)
                 ?: return
             track(handle, callingPackageName, binderCallback, deathSetup) {
-                    mBackend.datastore.getDesktopApps()
-                        .map { v ->
-                            //LOG.v("got desktop app ${v.name} ${v.remoteFingerprint.b64()}")
-                            safeCallback { callback.onDesktopApp(v) }
-                        }.ignoreElements()
-                        .andThen(mBackend.datastore.getApps())
-                        .doOnDispose {
-                            callbackHandles.remove(handle)
-                            deathSetup.second()
-                        }
-                        .doFinally {
-                            callbackHandles.remove(handle)
-                            deathSetup.second()
-                        }
-                        .doOnComplete {
-                            // LOG.v("desktop get complete")
-                            safeCallback { callback.onApp(null) }
-                        }
-                        .subscribe(
-                            { v ->
-                                safeCallback { callback.onApp(v) }
-                            },
-                            { err -> safeCallback { callback.onError(err.message ?: "") } }
-                        )
+                mBackend.datastore.getDesktopApps()
+                    .map { v ->
+                        //LOG.v("got desktop app ${v.name} ${v.remoteFingerprint.b64()}")
+                        safeCallback { callback.onDesktopApp(v) }
+                    }.ignoreElements()
+                    .andThen(mBackend.datastore.getApps())
+                    .doOnDispose {
+                        callbackHandles.remove(handle)
+                        deathSetup.second()
+                    }
+                    .doFinally {
+                        callbackHandles.remove(handle)
+                        deathSetup.second()
+                    }
+                    .doOnComplete {
+                        // LOG.v("desktop get complete")
+                        safeCallback { callback.onApp(null) }
+                    }
+                    .subscribe(
+                        { v ->
+                            safeCallback { callback.onApp(v) }
+                        },
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
+                    )
             }
         }
 
@@ -1088,7 +1088,13 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { res -> safeCallback { callback.onResult(res) } },
-                        { err -> safeCallback { callback.onError(err.message ?: "" ?: err.toString()) } }
+                        { err ->
+                            safeCallback {
+                                callback.onError(
+                                    err.message ?: "" ?: err.toString()
+                                )
+                            }
+                        }
                     )
             }
         }
@@ -1453,35 +1459,36 @@ class ScatterRoutingService : LifecycleService() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_FOREGROUND)
-            .setContentTitle("ScatterRoutingService")
-            .setContentText("discovering peers...\n(this uses location permission, but not actual geolocation)")
-            .setSmallIcon(R.drawable.ic_launcher_background)
-            .setTicker("fmef am tire")
-            .build()
-
-        if (ActivityCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-            && ActivityCompat.checkSelfPermission(
-                this,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    1,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                )
-            } else {
-                startForeground(1, notification)
-            }
-        } else {
-            throw SecurityException("failed to start due to missing permission")
-        }
         try {
+            val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_FOREGROUND)
+                .setContentTitle("ScatterRoutingService")
+                .setContentText("discovering peers...\n(this uses location permission, but not actual geolocation)")
+                .setSmallIcon(R.drawable.ic_launcher_background)
+                .setTicker("fmef am tire")
+                .build()
+
+            if (ActivityCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                && ActivityCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        1,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    )
+                } else {
+                    startForeground(1, notification)
+                }
+            } else {
+                throw SecurityException("failed to start due to missing permission")
+            }
+
             if (isActive(applicationContext)) {
                 mBackend.scheduler.start()
             }
@@ -1489,10 +1496,11 @@ class ScatterRoutingService : LifecycleService() {
             e.printStackTrace()
             FirebaseCrashlytics.getInstance().recordException(e)
             LOG.e("exception when registering receiver $e")
-            throw e
+            stopSelf()
+            return START_NOT_STICKY
         }
 
-        return Service.START_STICKY
+        return START_STICKY
     }
 
     /* make sure to trigger disposal of any rxjava chains before shutting down */
