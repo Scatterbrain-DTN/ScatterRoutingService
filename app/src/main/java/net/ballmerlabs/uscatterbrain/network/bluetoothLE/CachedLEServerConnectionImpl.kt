@@ -278,18 +278,25 @@ class CachedLEServerConnectionImpl @Inject constructor(
                         GattServerConnection.Operation.CHARACTERISTIC_WRITE -> {
                             val characteristic = state.channels[req.uuid]?.lock()
                             if (characteristic != null) {
-                                Completable.fromAction {
+                                Completable.defer {
                                     LOG.e("finalizing characteristic lock for ${req.remoteDevice.macAddress}")
                                     val luid =
                                         bytes2uuid(
                                             req.value
-                                        )!!
-                                    LOG.e("server LOCKED characteristic $luid ${req.characteristic.uuid}")
-                                    registerLuid(
-                                        luid,
-                                        req.remoteDevice,
-                                        characteristic
-                                    )
+                                        )
+                                    if (luid == null) {
+                                        characteristic.release()
+                                        req.sendReply(byteArrayOf(), BluetoothGatt.GATT_FAILURE)
+                                            .onErrorComplete()
+                                    } else {
+                                        LOG.e("server LOCKED characteristic $luid ${req.characteristic.uuid}")
+                                        registerLuid(
+                                            luid,
+                                            req.remoteDevice,
+                                            characteristic
+                                        )
+                                        Completable.complete()
+                                    }
                                 }.subscribeOn(callbackScheduler)
                                     .andThen(
                                         req.sendReply(

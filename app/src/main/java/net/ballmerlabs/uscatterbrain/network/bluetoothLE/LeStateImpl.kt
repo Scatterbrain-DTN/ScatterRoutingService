@@ -12,6 +12,7 @@ import com.polidea.rxandroidble2.exceptions.BleAlreadyConnectedException
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException
 import com.polidea.rxandroidble2.scan.ScanResult
 import io.reactivex.Completable
+import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
@@ -83,7 +84,7 @@ class LeStateImpl @Inject constructor(
             .filter { p -> p.uuid == BluetoothLERadioModuleImpl.UUID_FORGET && p.operation == GattServerConnection.Operation.CHARACTERISTIC_WRITE }
             .flatMapCompletable { trans ->
                 val luid = bytes2uuid(trans.value)
-                val c = transactionCache[luid]
+                val c = if (luid != null) transactionCache[luid] else null
                 if (luid != null && c != null) {
                     LOG.w("remote peer $luid reset luid")
                     wifiDirectBroadcastReceiver.removeCurrentGroup()
@@ -136,11 +137,14 @@ class LeStateImpl @Inject constructor(
 
     private fun reverseWrite(serverConnection: CachedLeServerConnection): Observable<HandshakeResult> {
         return serverConnection.connection.getEvents()
-            .filter { p -> p.uuid == BluetoothLERadioModuleImpl.UUID_REVERSE && p.operation == GattServerConnection.Operation.CHARACTERISTIC_WRITE }
+            .filter { p -> p.uuid == UUID_REVERSE && p.operation == GattServerConnection.Operation.CHARACTERISTIC_WRITE }
             .flatMapMaybe { trans ->
-                scheduler.get().acquireWakelock()
                 LOG.e("hello from ${trans.remoteDevice.macAddress}")
-                val luid = bytes2uuid(trans.value)!!
+                val luid = bytes2uuid(trans.value) ?: return@flatMapMaybe trans.sendReply(
+                    byteArrayOf(),
+                    BluetoothGatt.GATT_FAILURE
+                ).onErrorComplete().toMaybe()
+                scheduler.get().acquireWakelock()
                 updateActive(luid)
                 serverConnection.connection.setOnDisconnect(trans.remoteDevice.macAddress) {
                     LOG.e("server onDisconnect $luid")
@@ -159,7 +163,7 @@ class LeStateImpl @Inject constructor(
                         LOG.e("error in handleConnection $err")
                         firebase.recordException(err)
                         //   updateDisconnected(luid)
-                    }
+                    }.onErrorComplete()
 
 
             }.onErrorReturnItem(
@@ -175,9 +179,12 @@ class LeStateImpl @Inject constructor(
         return serverConnection.connection.getEvents()
             .filter { p -> p.uuid == BluetoothLERadioModuleImpl.UUID_HELLO && p.operation == GattServerConnection.Operation.CHARACTERISTIC_WRITE }
             .flatMapMaybe { trans ->
-                scheduler.get().acquireWakelock()
                 LOG.e("hello from ${trans.remoteDevice.macAddress}")
-                val luid = bytes2uuid(trans.value)!!
+                val luid = bytes2uuid(trans.value) ?: return@flatMapMaybe trans.sendReply(
+                    byteArrayOf(),
+                    BluetoothGatt.GATT_FAILURE
+                ).onErrorComplete().toMaybe()
+                scheduler.get().acquireWakelock()
                 updateActive(luid)
                 serverConnection.connection.setOnDisconnect(trans.remoteDevice.macAddress) {
                     LOG.e("server onDisconnect $luid")
@@ -200,11 +207,11 @@ class LeStateImpl @Inject constructor(
                                 }
                         }
 
-                    }.onErrorComplete().doOnError { err ->
+                    }.doOnError { err ->
                         LOG.e("error in handleConnection $err")
                         firebase.recordException(err)
                         //   updateDisconnected(luid)
-                    }
+                    }.onErrorComplete()
 
 
             }.onErrorReturnItem(

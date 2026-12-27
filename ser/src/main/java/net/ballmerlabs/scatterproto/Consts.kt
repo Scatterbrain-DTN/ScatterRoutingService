@@ -48,8 +48,12 @@ fun uuid2bytes(uuid: UUID?): ByteArray? {
 
 fun bytes2uuid(bytes: ByteArray?): UUID? {
     bytes ?: return null
-    val buffer = ByteBuffer.wrap(bytes)
-    val high = buffer.long
-    val low = buffer.long
-    return UUID(high, low)
+    try {
+        val buffer = ByteBuffer.wrap(bytes)
+        val high = buffer.long
+        val low = buffer.long
+        return UUID(high, low)
+    } catch (e: Exception) {
+        return null
+    }
 }
