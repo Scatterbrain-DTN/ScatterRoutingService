@@ -109,6 +109,8 @@ class GattClientTests {
     @Before
     fun init() {
         MockitoAnnotations.openMocks(this)
+        // the client writes this LUID to claim its channel
+        Mockito.`when`(advertiser.getHashLuid()).thenReturn(myLuid)
         val device = getBogusRxBleDevice("ff:ff:ff:ff:ff:ff")
         parent = DaggerFakeRoutingServiceComponent.builder()
             .applicationContext(context)

@@ -75,9 +75,11 @@ open class CachedLEConnectionImpl @Inject constructor(
     override fun subscribeNotifs(): Completable {
         return Completable.defer {
             LOG.v("subscribeNotifs")
-            notificationsSetup.onNext(Optional.empty())
             val n = notifs.get()
             if (n == null) {
+                // only reset when starting a new channel: resetting while one is set up would
+                // erase a claim that was already written
+                notificationsSetup.onNext(Optional.empty())
                 // channelNotif.clear()
                 LOG.v("try select channeld")
                 selectChannel()
@@ -91,16 +93,18 @@ open class CachedLEConnectionImpl @Inject constructor(
                     .doFinally {
                         LOG.e("channel notifications for ${device.macAddress} completed")
                         subscribed.set(false)
+                        notifs.set(null) // allow the next subscribeNotifs to select a new channel
                         notificationsSetup.onNext(Optional.empty())
                     }
                     .doOnDispose { LOG.w("channel notifs disposed") }
                     .doOnSubscribe { v -> notifs.set(v) }
                     .subscribe(channelNotif)
-                awaitNotificationsSetup()
             } else {
-                LOG.v("notifs were null?")
-                Completable.complete()
+                // another session already set up this connection's channel: wait for (or reuse)
+                // its claim instead of skipping it
+                LOG.v("channel notifications already running, awaiting claim")
             }
+            awaitNotificationsSetup()
         }
     }
 
@@ -115,18 +119,11 @@ open class CachedLEConnectionImpl @Inject constructor(
     }
 
     override fun awaitNotificationsSetup(): Completable {
-        return notificationsSetup.takeUntil { v -> v.isPresent }
-            .lastOrError()
-            .flatMapCompletable { uuid ->
-                connection.firstOrError().flatMapCompletable { c ->
-                    c.writeCharacteristic(
-                        uuid.item!!,
-                        uuid2bytes(
-                            advertiser.getHashLuid()
-                        )!!
-                    ).ignoreElement()
-                }
-            }
+        // the claim itself is written by selectChannel, once per channel; this only waits for it
+        return notificationsSetup.filter { v -> v.isPresent }
+            .firstOrError()
+            .ignoreElement()
+            .timeout(30, TimeUnit.SECONDS, ioScheduler)
     }
 
 
@@ -177,8 +174,14 @@ open class CachedLEConnectionImpl @Inject constructor(
                         c.setupIndication(uuid!!, NotificationSetupMode.QUICK_SETUP)
                             .flatMap { obs ->
                                 LOG.e("client notifications setup")
-                                notificationsSetup.onNext(Optional.of(uuid))
-                                obs
+                                // claim the channel here, tied to the channel rather than to
+                                // whichever session is waiting, so a disposed session can't drop it
+                                c.writeCharacteristic(uuid, uuid2bytes(advertiser.getHashLuid())!!)
+                                    .doOnSuccess {
+                                        LOG.v("claimed channel $uuid")
+                                        notificationsSetup.onNext(Optional.of(uuid))
+                                    }
+                                    .flatMapObservable { obs }
                             }
                     }
             }
