@@ -341,9 +341,6 @@ class LeStateImpl @Inject constructor(
         if (advertiser.checkForget(luid)) {
             activeLuids.remove(luid)
         }
-        if (advertiser.checkForget(luid)) {
-            activeLuids.remove(luid)
-        }
     }
 
     override fun updateGone(luid: UUID, err: Throwable) {
