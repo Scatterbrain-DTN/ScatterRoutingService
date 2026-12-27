@@ -446,89 +446,70 @@ class LeStateImpl @Inject constructor(
         device: RxBleDevice, luid: UUID, reverse: Boolean
     ): Single<ScatterbrainTransactionSubcomponent> {
         val connectSingle = Single.defer {
-            val res = when (val c = transactionCache[luid]) {
-                null -> {
-                    LOG.e("establishing NEW connection to ${device.macAddress} $reverse, $luid, ${transactionCache.size} devices connected")
-                    val newconnection =
-                        server.get()?.first?.transaction()?.device(device)?.luid(luid)?.build()
-                            ?: return@defer Single.error(IllegalStateException("can't connect, server shutdown"))
-                    transactionCache[luid] = newconnection
-                    //  connectionQueue.add(luid)
+            var isNew = false
+            val res = transactionCache.computeIfAbsent(luid) {
+                isNew = true
+                server.get()?.first?.transaction()?.device(device)?.luid(luid)?.build()
+                    ?: throw IllegalStateException("can't connect, server shutdown")
+            }
 
+            if (isNew) {
+                LOG.e("establishing NEW connection to ${device.macAddress} $reverse, $luid, ${transactionCache.size} devices connected")
 
-                    /*
-                    if (connectionQueue.size > 4) {
-                        val removeLuid = connectionQueue.remove()
-                        LOG.w("connection cache full, removing $removeLuid from cache")
-                        updateDisconnected(removeLuid, "exceeded current connection limit")
-                    }
-
-                     */
-
-                    val rawConnection =
-                       Completable.timer(200, TimeUnit.MILLISECONDS, connectScheduler)
-                            .andThen(
-                                device.establishConnection(false)
-                                    .doOnError { err ->
-                                        when (err) {
-                                            is BleDisconnectedException -> {
-                                                when (err.state) {
-                                                    0 -> LOG.v("device disconnected")
-                                                    -1 -> LOG.v("remote peer terminated connection")
-                                                    else -> {
-                                                        updateGone(luid, err)
-                                                        LOG.w("BLE client error $err")
-                                                    }
+                val rawConnection =
+                   Completable.timer(200, TimeUnit.MILLISECONDS, connectScheduler)
+                        .andThen(
+                            device.establishConnection(false)
+                                .doOnError { err ->
+                                    when (err) {
+                                        is BleDisconnectedException -> {
+                                            when (err.state) {
+                                                0 -> LOG.v("device disconnected")
+                                                -1 -> LOG.v("remote peer terminated connection")
+                                                else -> {
+                                                    updateGone(luid, err)
+                                                    LOG.w("BLE client error $err")
                                                 }
                                             }
-
-                                            is BleAlreadyConnectedException -> {
-                                                updateGone(luid, err)
-                                                cleanupConnection(device.macAddress, luid, true)
-                                                updateDisconnected(luid, "already connected")
-                                            }
-                                            else -> LOG.w("BLE client error $err")
                                         }
-                                    }.flatMapSingle { c ->
-                                        setupConnection(c, device, luid, reverse).toSingleDefault(c)
+
+                                        is BleAlreadyConnectedException -> {
+                                            updateGone(luid, err)
+                                            cleanupConnection(device.macAddress, luid, true)
+                                            updateDisconnected(luid, "already connected")
+                                        }
+                                        else -> LOG.w("BLE client error $err")
                                     }
-                            )
-                            .concatWith(Completable.timer(5, TimeUnit.SECONDS, connectScheduler))
-                            .onErrorResumeNext { err: Throwable ->
-                                Completable.timer(5, TimeUnit.SECONDS, connectScheduler)
-                                    .andThen(Observable.error(err))
-                            }
-                            .doFinally {
-                                LOG.e("client onDisconnect $luid")
-                                newconnection.bluetoothLeRadioModule().cancelTransaction()
-                                disconnectRelay.accept(device)
-                                advertiser.setBusy(false)
-                                cleanupConnection(device.macAddress, luid, false)
-                              // scheduler.get().unpauseScan()
-                            }
-                            .doOnNext {
-                            //    scheduler.get().unpauseScan()
-                                advertiser.setBusy(false)
-                                LOG.d("now connected ${device.macAddress}")
-                            }
+                                }.flatMapSingle { c ->
+                                    setupConnection(c, device, luid, reverse).toSingleDefault(c)
+                                }
+                        )
+                        .concatWith(Completable.timer(5, TimeUnit.SECONDS, connectScheduler))
+                        .onErrorResumeNext { err: Throwable ->
+                            Completable.timer(5, TimeUnit.SECONDS, connectScheduler)
+                                .andThen(Observable.error(err))
+                        }
+                        .doFinally {
+                            LOG.e("client onDisconnect $luid")
+                            res.bluetoothLeRadioModule().cancelTransaction()
+                            disconnectRelay.accept(device)
+                            advertiser.setBusy(false)
+                            cleanupConnection(device.macAddress, luid, false)
+                          // scheduler.get().unpauseScan()
+                        }
+                        .doOnNext {
+                        //    scheduler.get().unpauseScan()
+                            advertiser.setBusy(false)
+                            LOG.d("now connected ${device.macAddress}")
+                        }
 
 
 
-                    newconnection.connection().subscribeConnection(rawConnection)
-                    /*
-                    s.connection().setOnDisconnect(device.macAddress) {
-                        LOG.w("client handled server disconnection ${device.macAddress}")
-                        newconnection.connection().disconnect()
-                    }
-                     */
-                    newconnection
-                }
-
-                else -> {
-                    LOG.w("establishing cached connection to ${device.macAddress} $reverse, $luid, ${transactionCache.size} devices connected")
-                    c
-                }
+                res.connection().subscribeConnection(rawConnection)
+            } else {
+                LOG.w("establishing cached connection to ${device.macAddress} $reverse, $luid, ${transactionCache.size} devices connected")
             }
+
             res.connection().connection.firstOrError()
                 .timeout(30, TimeUnit.SECONDS, timeoutScheduler)
                 .ignoreElement().toSingleDefault(res)
