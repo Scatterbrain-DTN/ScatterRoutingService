@@ -57,8 +57,6 @@ class CachedLEServerConnectionImpl @Inject constructor(
     @Named(RoutingServiceComponent.NamedSchedulers.BLE_CALLBACKS) private val callbackScheduler: Scheduler,
     private val advertiser: Advertiser,
 ) : CachedLeServerConnection {
-
-    override val mtu: AtomicInteger = AtomicInteger(23)
     val luid: UUID? = null
     private val LOG by scatterLog()
     private val disposable = CompositeDisposable()
@@ -94,7 +92,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
                 val send = if (!characteristic.isLocked()) {
                     Completable.error(IllegalStateException("characteristic not owned"))
                 } else {
-                    val mtu = mtu.get() - 3
+                    val mtu = connection.getMtu(device.macAddress) - 3
                     LOG.e("packet! ${item.packet.type} MTU: $mtu")
                     connection.setupIndication(
                         characteristic.uuid,

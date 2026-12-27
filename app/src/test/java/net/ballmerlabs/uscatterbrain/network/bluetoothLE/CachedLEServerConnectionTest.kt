@@ -71,6 +71,7 @@ class CachedLEServerConnectionTest {
         val indicationCalls = AtomicInteger()
         val connection = mock<GattServerConnection> {
             on { getEvents() } doReturn events
+            on { getMtu(any()) } doReturn 185
             on { setupIndication(any(), any(), any()) } doAnswer { inv ->
                 val bytes = inv.getArgument<Flowable<ByteArray>>(1)
                 if (indicationCalls.getAndIncrement() == 0) {

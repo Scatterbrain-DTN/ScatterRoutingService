@@ -9,7 +9,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 interface CachedLeServerConnection  {
-    val mtu: AtomicInteger
     val connection: GattServerConnection
     fun <T : Message> serverNotify(
         packet: ScatterSerializable<T>,

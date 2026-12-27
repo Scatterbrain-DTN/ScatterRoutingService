@@ -335,7 +335,6 @@ class GattServerConnectionImpl @Inject constructor(
             super.onMtuChanged(device, mtu)
             Log.e("mtu changed: $mtu")
             forceMtu(device.address, mtu)
-            cachedConnection.get().mtu.set(mtu)
             val cb = mtuChangedCallback[device.address]
             if (cb != null) {
                 cb(mtu)
@@ -435,7 +434,7 @@ class GattServerConnectionImpl @Inject constructor(
     }
 
     override fun getMtu(address: String): Int {
-        return currentMtu[address] ?: 20
+        return currentMtu[address] ?: 23
     }
 
     override fun resetMtu(address: String) {

@@ -387,7 +387,7 @@ class LeStateImpl @Inject constructor(
     }
 
     private fun setupConnection(
-        connection: RxBleConnection, luid: UUID, reverse: Boolean
+        connection: RxBleConnection, device: RxBleDevice, luid: UUID, reverse: Boolean
     ): Completable {
         return Completable.defer {
             if (!reverse) {/*
@@ -403,14 +403,9 @@ class LeStateImpl @Inject constructor(
                     .onErrorComplete().andThen(connection.requestMtu(512 - 3)
                         .doOnError { err -> LOG.e("failed to set mtu $err") })
                     .flatMapCompletable { m ->
-                            Completable.fromAction {
-                                LOG.w("actual mtu $m")
-                                server.get()!!.first.cachedConnection().mtu.set(m)
-                            }
-
-                            .andThen(
-                                connection.discoverServices().ignoreElement()
-                            )
+                        LOG.w("actual mtu $m")
+                        server.get()?.first?.connection()?.forceMtu(device.macAddress, m)
+                        connection.discoverServices().ignoreElement()
                     }.onErrorComplete()
             } else {
                 Completable.complete()
@@ -488,7 +483,7 @@ class LeStateImpl @Inject constructor(
                                             else -> LOG.w("BLE client error $err")
                                         }
                                     }.flatMapSingle { c ->
-                                        setupConnection(c, luid, reverse).toSingleDefault(c)
+                                        setupConnection(c, device, luid, reverse).toSingleDefault(c)
                                     }
                             )
                             .concatWith(Completable.timer(5, TimeUnit.SECONDS, connectScheduler))
