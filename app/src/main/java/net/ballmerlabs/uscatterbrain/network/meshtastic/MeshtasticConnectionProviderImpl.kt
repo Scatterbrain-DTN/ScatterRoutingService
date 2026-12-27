@@ -42,8 +42,9 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
     val connectedObs = BehaviorRelay.create<List<ConnectedDevice>>()
 
     private val log by scatterLog()
-    private val connection = AtomicReference<Observable<MeshtasticConnectionSubcomponent>?>(null)
-    private val connectionUpdate = BehaviorRelay.create<AtomicReference<Observable<MeshtasticConnectionSubcomponent>?>>()
+    // a BehaviorSubject so getConnection can read the current connection without waiting for one
+    private val connection = AtomicReference<BehaviorSubject<MeshtasticConnectionSubcomponent>?>(null)
+    private val connectionUpdate = BehaviorRelay.create<AtomicReference<BehaviorSubject<MeshtasticConnectionSubcomponent>?>>()
 
     private fun connectBinder(config: MeshtasticConnectionConfig): Observable<MeshtasticConnectionSubcomponent> {
         return Observable.defer {
@@ -154,17 +155,17 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
         }
     }
 
+    /**
+     * The current connection if one has been established, otherwise empty. Does not wait for a
+     * pending connection (a node that is unreachable may never connect); use awaitConnection for that.
+     */
     override fun getConnection(): Maybe<MeshtasticConnectionSubcomponent> {
-        return connectionUpdate
-            .flatMapMaybe { v ->
-                when(val get = v.get()) {
-                    null -> Maybe.empty()
-                    else -> get.firstOrError()
-                        .toMaybe()
-                }
+        return Maybe.defer {
+            when (val current = connection.get()?.value) {
+                null -> Maybe.empty()
+                else -> Maybe.just(current)
             }
-            .firstElement()
-            .onErrorComplete()
+        }
     }
 
     @Synchronized

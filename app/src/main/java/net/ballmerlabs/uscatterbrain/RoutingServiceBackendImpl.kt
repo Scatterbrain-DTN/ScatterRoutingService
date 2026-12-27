@@ -427,15 +427,19 @@ class RoutingServiceBackendImpl @Inject constructor(
             leState.refreshPeers()
                 .doOnComplete { LOG.v("leState refreshPeers complete") }
                 .andThen(
+                    // best effort: a slow or unreachable meshtastic node must not fail a refresh
+                    // whose BLE part already succeeded
                     meshtasticBinderProvider.getConnection()
-                        .doOnError { e -> LOG.v("failed to get meshtastic connection $e") }
-                        .doOnComplete { LOG.v("meshtastic getConnection complete") }
+                        .doOnComplete { LOG.v("no meshtastic connection, skipping meshtastic refresh") }
                         .flatMapCompletable { c ->
                             //TODO: maybe not?
                             rxCompletable {
                                 c.module().handshake()
                             }
                         }
+                        .timeout(15, TimeUnit.SECONDS, timeoutScheduler)
+                        .doOnError { e -> LOG.w("meshtastic refresh skipped: $e") }
+                        .onErrorComplete()
                 )
                 .timeout(
                     l,
