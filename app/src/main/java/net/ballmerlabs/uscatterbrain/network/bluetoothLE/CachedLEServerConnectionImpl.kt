@@ -6,7 +6,6 @@ import com.jakewharton.rxrelay2.PublishRelay
 import com.polidea.rxandroidble2.RxBleDevice
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
-import io.reactivex.Flowable
 import io.reactivex.Maybe
 import io.reactivex.Scheduler
 import io.reactivex.Single
@@ -66,7 +65,6 @@ class CachedLEServerConnectionImpl @Inject constructor(
     private val packetQueue = ConcurrentHashMap<UUID, SessionHandle>()
     private val cookies = AtomicReference(0)
     private val cookieCompleteRelay = PublishRelay.create<Pair<Int, Throwable?>>().toSerialized()
-    private val packetQueueLock = Any()
     private val luidRegisteredSubject =
         PublishSubject.create<Pair<UUID, BehaviorSubject<QueueItem>>>().toSerialized()
     private val busySubject = BehaviorSubject.create<Boolean>()
@@ -91,29 +89,31 @@ class CachedLEServerConnectionImpl @Inject constructor(
         characteristic: OwnedCharacteristic,
     ): SessionHandle {
         val subject = BehaviorSubject.create<QueueItem>()
-        val notif = connection.setupIndication(
-            characteristic.uuid,
-            subject.toFlowable(BackpressureStrategy.BUFFER)
-                .concatMap { item ->
-                    if (!characteristic.isLocked()) {
-                        Flowable.error(IllegalStateException("characteristic not owned"))
-                    } else {
-                        val mtu = mtu.get() - 3
-                        LOG.e("packet! ${item.packet.type} MTU: $mtu")
+        val notif = subject.toFlowable(BackpressureStrategy.BUFFER)
+            .concatMapCompletable { item ->
+                val send = if (!characteristic.isLocked()) {
+                    Completable.error(IllegalStateException("characteristic not owned"))
+                } else {
+                    val mtu = mtu.get() - 3
+                    LOG.e("packet! ${item.packet.type} MTU: $mtu")
+                    connection.setupIndication(
+                        characteristic.uuid,
                         item.packet.writeToStream(mtu)
-                            .flatMapPublisher { v -> v }
-                            .doOnComplete {
-                                LOG.e("packet write complete for ${item.packet.type} ")
-                                cookieCompleteRelay.accept(Pair(item.cookie, null))
-                            }
-                            .doOnError { err ->
-                                cookieCompleteRelay.accept(Pair(item.cookie, err))
-                            }
-                    }
+                            .flatMapPublisher { v -> v }, device
+                    )
                 }
-                .doOnError { err -> LOG.e("server notification error for $luid $err") },
-            device
-        )
+
+                send
+                    .doOnComplete {
+                        LOG.e("packet write complete for ${item.packet.type} ")
+                        cookieCompleteRelay.accept(Pair(item.cookie, null))
+                    }
+                    .doOnError { err ->
+                        cookieCompleteRelay.accept(Pair(item.cookie, err))
+                    }
+                    .onErrorComplete()
+            }
+            .doOnError { err -> LOG.e("server notification error for $luid $err") }
             .doFinally { characteristic.release() }
             .subscribe(
                 { LOG.e("notification for $luid completed") },
@@ -141,7 +141,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
                 )
             )
         }
-        if(created == null) characteristic.release()
+        if (created == null) characteristic.release()
         // announce after the put
         return handle.subject
     }
