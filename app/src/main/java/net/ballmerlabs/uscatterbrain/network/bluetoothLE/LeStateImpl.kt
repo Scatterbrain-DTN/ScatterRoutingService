@@ -310,10 +310,15 @@ class LeStateImpl @Inject constructor(
     override fun updateActive(scanResult: ScanResult): Boolean {
         return updateActive(getAdvertisedLuid(scanResult))
     }
-
-    private fun cleanupConnection(mac: String, luid: UUID, dispose: Boolean) {
+    private fun cleanupConnection(mac: String, luid: UUID, dispose: Boolean,
+                                  expected: ScatterbrainTransactionSubcomponent? = null) {
         broadcastReceiverState.killBatch(luid)
-        val c = transactionCache.remove(luid)
+        val c = if (expected != null) {
+            if (transactionCache.remove(luid, expected)) expected else null
+        } else {
+            transactionCache.remove(luid)
+        }
+
         c?.bluetoothLeRadioModule()?.cancelTransaction()
         if (dispose) {
             c?.connection()?.disconnect()
@@ -475,7 +480,7 @@ class LeStateImpl @Inject constructor(
 
                                         is BleAlreadyConnectedException -> {
                                             updateGone(luid, err)
-                                            cleanupConnection(device.macAddress, luid, true)
+                                            cleanupConnection(device.macAddress, luid, true, expected = res)
                                             updateDisconnected(luid, "already connected")
                                         }
                                         else -> LOG.w("BLE client error $err")
@@ -494,17 +499,12 @@ class LeStateImpl @Inject constructor(
                             res.bluetoothLeRadioModule().cancelTransaction()
                             disconnectRelay.accept(device)
                             advertiser.setBusy(false)
-                            cleanupConnection(device.macAddress, luid, false)
-                          // scheduler.get().unpauseScan()
+                            cleanupConnection(device.macAddress, luid, false, expected = res)
                         }
                         .doOnNext {
-                        //    scheduler.get().unpauseScan()
                             advertiser.setBusy(false)
                             LOG.d("now connected ${device.macAddress}")
                         }
-
-
-
                 res.connection().subscribeConnection(rawConnection)
             } else {
                 LOG.w("establishing cached connection to ${device.macAddress} $reverse, $luid, ${transactionCache.size} devices connected")
