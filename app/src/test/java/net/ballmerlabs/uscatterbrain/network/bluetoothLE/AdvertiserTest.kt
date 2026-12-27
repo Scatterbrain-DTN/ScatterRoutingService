@@ -128,6 +128,7 @@ class AdvertiserTest {
             wakeLockProvider = mock {  },
             advertiseScheduler = scheduler,
             timeoutScheduler = scheduler,
+            databaseScheduler = ioScheduler,
             wifiDirectBroadcastReceiver = MockWifiDirectBroadcastReceiver(mock()),
             client = mock { },
             preferences = mock {  },

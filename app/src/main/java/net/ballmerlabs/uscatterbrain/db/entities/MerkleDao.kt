@@ -743,6 +743,7 @@ abstract class MerkleDao {
 
     open fun merkleRehash(scheduler: Scheduler): Completable {
         return getDefaultRoot()
+            .subscribeOn(scheduler)
             .flatMapCompletable { r ->
                 Completable.fromAction {
                     lock.withLock {
@@ -757,6 +758,7 @@ abstract class MerkleDao {
 
     open fun merkleRehashUnlocked(scheduler: Scheduler): Completable {
         return getDefaultRoot()
+            .subscribeOn(scheduler)
             .flatMapCompletable { r ->
                 Completable.fromAction {
                     log.e("r.children=${r.children} $REHASH_BLOCK_SIZE")
@@ -770,6 +772,7 @@ abstract class MerkleDao {
 
     open fun merkleRehashDisk(scheduler: Scheduler): Completable {
         return getDefaultRoot()
+            .subscribeOn(scheduler)
             .flatMapCompletable { r ->
                 Completable.fromAction {
                     lock.withLock {

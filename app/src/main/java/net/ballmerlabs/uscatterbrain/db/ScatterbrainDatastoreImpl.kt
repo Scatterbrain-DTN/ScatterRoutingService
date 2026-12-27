@@ -434,7 +434,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
         flag: List<MessageFlag>?,
         fileSize: Long?,
     ): Flowable<BlockDataStream> {
-        return awaitAllMerkle().andThen(mDatastore.merkleDao().getDefaultRoot())
+        return awaitAllMerkle().andThen(mDatastore.merkleDao().getDefaultRoot().subscribeOn(databaseScheduler))
             .doOnSubscribe { LOG.v("getDefaultRoot getTopRandomMessage") }
             .flatMapPublisher { root ->
                 LOG.v("called getTopRandomMessages $count")

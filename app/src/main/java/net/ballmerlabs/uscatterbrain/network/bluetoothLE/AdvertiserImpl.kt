@@ -61,6 +61,7 @@ class AdvertiserImpl @Inject constructor(
     val preferences: RouterPreferences,
     @Named(RoutingServiceComponent.NamedSchedulers.BLE_ADVERTISE) private val advertiseScheduler: Scheduler,
     @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) private val timeoutScheduler: Scheduler,
+    @Named(RoutingServiceComponent.NamedSchedulers.DATABASE) private val databaseScheduler: Scheduler,
 ) : Advertiser {
     private val luidRandomizeWorkerId = UUID.fromString("3A57A7C3-1703-46DB-9C52-02FFDEC2E881")
 
@@ -208,7 +209,9 @@ class AdvertiserImpl @Inject constructor(
 
     @OptIn(ExperimentalStdlibApi::class)
     override fun setAdvertisingLuid(luid: UUID): Completable {
-        return database.merkleDao().getDefaultRoot().flatMapCompletable { root ->
+        return database.merkleDao().getDefaultRoot()
+            .subscribeOn(databaseScheduler)
+            .flatMapCompletable { root ->
             LOG.v("setAdvertisingLuid ${root.hash?.toHexString()}")
             val serviceDataBuilder = AdvertiseData.Builder()
                 .setIncludeDeviceName(false)
@@ -320,6 +323,7 @@ class AdvertiserImpl @Inject constructor(
                 .takeUntil { v -> !v.first.isPresent }
                 .flatMapCompletable { v ->
                     database.merkleDao().getDefaultRoot()
+                        .subscribeOn(databaseScheduler)
                         .doOnSubscribe { LOG.v("getDefaultRoot startAdvertise") }
                         .flatMapCompletable { root ->
                             Completable.fromAction {

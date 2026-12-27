@@ -36,6 +36,7 @@ class BroadcastReceiverState @Inject constructor(
     val scatterbrainScheduler: Provider<ScatterbrainScheduler>,
     val database: Datastore,
     @Named(RoutingServiceComponent.NamedSchedulers.BLE_CALLBACKS) val sched: Scheduler,
+    @Named(RoutingServiceComponent.NamedSchedulers.DATABASE) val databaseScheduler: Scheduler,
 ) {
     private val LOG by scatterLog()
     private val disposable = AtomicReference<Disposable?>(null)
@@ -78,7 +79,9 @@ class BroadcastReceiverState @Inject constructor(
                         if (batchDisposables.containsKey(luid))
                             LOG.v("lock held for $luid, waiting for scan")
                         val d = batchDisposables.computeIfAbsent(luid) { d ->
-                            database.merkleDao().getDefaultRoot().flatMapCompletable { root ->
+                            database.merkleDao().getDefaultRoot()
+                                .subscribeOn(databaseScheduler)
+                                .flatMapCompletable { root ->
                                     // the peer advertises a tag of its root keyed with its LUID, not the
                                     // root itself: recompute ours with the same LUID to test equality
                                     val remoteTag = result.scanRecord.serviceData[ParcelUuid(MERKLE_DATA)]
