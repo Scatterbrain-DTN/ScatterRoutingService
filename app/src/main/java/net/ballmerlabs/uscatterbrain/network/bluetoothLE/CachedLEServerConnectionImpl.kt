@@ -200,7 +200,8 @@ class CachedLEServerConnectionImpl @Inject constructor(
                     LOG.e("serverNotify accepted ${packet.type}")
                     LOG.e("me = ${advertiser.getHashLuid()} remote $luid")
                     val cookie = getCookie()
-                    cookieCompleteRelay.takeUntil { v -> v.first == cookie }
+                    cookieCompleteRelay.filter { v -> v.first == cookie }
+                        .firstOrError()
                         .flatMapCompletable { v -> if (v.second != null) Completable.error(v.second) else Completable.complete() }
                         .mergeWith(Completable.fromAction {
                             subj.onNext(
