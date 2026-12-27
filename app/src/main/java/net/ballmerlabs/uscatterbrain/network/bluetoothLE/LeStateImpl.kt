@@ -218,9 +218,10 @@ class LeStateImpl @Inject constructor(
                 HandshakeResult(
                     0, 0, HandshakeResult.TransactionStatus.STATUS_FAIL
                 )
-            ).repeat().retry().doOnError { e ->
-                LOG.e("failed to read hello characteristic: $e")
-            }.doOnNext { t -> LOG.v("transactionResult ${t.success}") }
+            )
+            .repeat()
+            .retry()
+            .doOnNext { t -> LOG.v("transactionResult ${t.success}") }
     }
 
     override fun getServerSync(): GattServerConnectionSubcomponent? {
