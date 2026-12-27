@@ -297,65 +297,6 @@ class AdvertiserImpl @Inject constructor(
         }
     }
 
-
-//    fun startLegacy(uuid: UUID? = null): Completable {
-//        return Completable.defer {
-//            if (cooldown.get())
-//                return@defer Completable.complete()
-//            val current = legacyLuid.get()
-//            if (current != uuid) {
-//                LOG.v("startLegacy $current $uuid")
-//                val advertiseSettings = AdvertiseSettings.Builder()
-//                    .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_POWER)
-//                    .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
-//                    .setConnectable(true)
-//                    .build()
-//                val data = AdvertiseData.Builder()
-//                    .setIncludeDeviceName(false)
-//                    .setIncludeTxPowerLevel(false)
-//                    .addServiceUuid(ParcelUuid(BluetoothLERadioModuleImpl.SERVICE_UUID_LEGACY))
-//                    .build()
-//
-//                val response = if (uuid != null)
-//                    AdvertiseData.Builder()
-//                        .setIncludeDeviceName(false)
-//                        .setIncludeTxPowerLevel(false)
-//                        .addServiceData(ParcelUuid(LUID_DATA), uuid.toBytes())
-//                        .build()
-//                else
-//                    null
-//                try {
-//                    manager.adapter.bluetoothLeAdvertiser.stopAdvertising(legacyCallback)
-//                    manager.adapter.bluetoothLeAdvertiser.startAdvertising(
-//                        advertiseSettings,
-//                        data,
-//                        response,
-//                        legacyCallback
-//                    )
-//                } catch (exc: SecurityException) {
-//                    LOG.e("securityException in startLegacy $exc")
-//                    firebase.recordException(exc)
-//                    throw exc
-//                }
-//                isLegacyAdvertising
-//                    .flatMapSingle { v ->
-//                        when (v.second) {
-//                            0 -> Single.just(v)
-//                            else -> Single.error(IllegalStateException("legacy advertise failure ${v.second}"))
-//                        }
-//                    }
-//                    .takeUntil { v -> v.first.isPresent && v.second == 0 }
-//                    .ignoreElements()
-//                    .doOnComplete {
-//                        LOG.v("startLegacy complete")
-//                        legacyLuid.set(uuid)
-//                    }
-//            } else {
-//                Completable.complete()
-//            }
-//        }
-//    }
-
     private fun mapAdvertiseComplete(state: Boolean): Completable {
         return isAdvertising
             .takeUntil { v -> (v.first.isPresent == state) || (v.second != AdvertisingSetCallback.ADVERTISE_SUCCESS) }
@@ -388,7 +329,13 @@ class AdvertiserImpl @Inject constructor(
                                     .setLegacyMode(false)
                                     .setConnectable(true)
                                     .setPrimaryPhy(BluetoothDevice.PHY_LE_1M)
-                                    .setSecondaryPhy(BluetoothDevice.PHY_LE_CODED)
+                                    .apply {
+                                        if (manager.adapter?.isLeCodedPhySupported?:false) {
+                                            setSecondaryPhy(BluetoothDevice.PHY_LE_CODED)
+                                        } else if (manager.adapter?.isLe2MPhySupported?:false) {
+                                            setSecondaryPhy(BluetoothDevice.PHY_LE_2M)
+                                        }
+                                    }
                                     .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH)
                                     .build()
                                 val serviceDataBuilder = AdvertiseData.Builder()
