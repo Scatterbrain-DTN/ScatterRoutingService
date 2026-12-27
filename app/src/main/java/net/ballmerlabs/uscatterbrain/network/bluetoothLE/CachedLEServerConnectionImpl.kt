@@ -65,7 +65,7 @@ class CachedLEServerConnectionImpl @Inject constructor(
     private val disposable = CompositeDisposable()
     private val packetQueue = ConcurrentHashMap<UUID, SessionHandle>()
     private val cookies = AtomicReference(0)
-    private val cookieCompleteRelay = PublishRelay.create<Pair<Int, Throwable?>>()
+    private val cookieCompleteRelay = PublishRelay.create<Pair<Int, Throwable?>>().toSerialized()
     private val packetQueueLock = Any()
     private val luidRegisteredSubject =
         PublishSubject.create<Pair<UUID, BehaviorSubject<QueueItem>>>().toSerialized()
