@@ -1069,7 +1069,6 @@ class ScatterRoutingService : LifecycleService() {
          */
         override fun connectMeshtastic(
             config: MeshtasticConnectionConfig,
-            auto: Boolean,
             callback: BoolCallback,
         ) {
             checkAdminPermission()
