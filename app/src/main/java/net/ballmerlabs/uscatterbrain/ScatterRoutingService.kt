@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
+import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelUuid
 import androidx.annotation.RequiresApi
@@ -39,11 +40,50 @@ class ScatterRoutingService : LifecycleService() {
 
     data class Callback(
         val packageName: String,
-        val disposable: Disposable
+        val disposable: Disposable,
+        val deathRecipient: IBinder.DeathRecipient? = null,
+        val binder: IBinder? = null
     )
 
     private val callbackHandles = ConcurrentHashMap<Int, Callback>()
     private val callbackNum = AtomicReference(0)
+
+    private inline fun safeCallback(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            LOG.w("client callback failed: ${e.message}")
+        }
+    }
+
+    /**
+     * Links to the callback's death recipient.
+     * If the client is already dead, returns null (caller should return early).
+     */
+    private fun setupDeathRecipient(handle: Int, callback: IBinder): Pair<IBinder.DeathRecipient, () -> Unit>? {
+        val deathRecipient = IBinder.DeathRecipient {
+            LOG.w("client died, disposing handle $handle")
+            callbackHandles[handle]?.disposable?.dispose()
+            callbackHandles.remove(handle)
+        }
+        return try {
+            callback.linkToDeath(deathRecipient, 0)
+            val cleanup: () -> Unit = {
+                try {
+                    callback.unlinkToDeath(deathRecipient, 0)
+                } catch (e: Exception) {
+                    // already dead or unlinked
+                }
+            }
+            Pair(deathRecipient, cleanup)
+        } catch (e: DeadObjectException) {
+            LOG.w("client already dead for handle $handle")
+            null
+        } catch (e: Exception) {
+            LOG.w("failed to linkToDeath for handle $handle: ${e.message}")
+            null
+        }
+    }
 
     private val binder: ScatterbrainBinderApi.Stub = object : ScatterbrainBinderApi.Stub() {
         private fun checkPermission(permName: String): Boolean {
@@ -249,15 +289,24 @@ class ScatterRoutingService : LifecycleService() {
         override fun generateIdentity(name: String, callback: IdentityCallback) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.generateIdentity(name, callingPackageName, false)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
-                .doFinally { callback.onComplete() }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally { safeCallback { callback.onComplete() } }
                 .subscribe(
-                    { res -> callback.onIdentity(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onIdentity(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
@@ -265,16 +314,25 @@ class ScatterRoutingService : LifecycleService() {
         override fun getIdentity(fingerprint: ParcelUuid, callback: IdentityCallback) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
 
             val disp = mBackend.getIdentity(fingerprint.uuid)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
-                .doFinally { callback.onComplete() }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally { safeCallback { callback.onComplete() } }
                 .subscribe(
-                    { res -> callback.onIdentity(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onIdentity(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -286,16 +344,25 @@ class ScatterRoutingService : LifecycleService() {
         override fun removeIdentity(identity: ParcelUuid, callback: BoolCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.removeIdentity(identity.uuid, callingPackageName)
                 .toSingleDefault(true)
                 .onErrorReturnItem(false)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { res -> callback.onResult(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onResult(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -313,43 +380,70 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.authorizeApp(identity.uuid, packagename, false)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
         override fun rebuildMerkle(callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.rebuildMerkle()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
         override fun disconnectMeshtastic(callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.disconnectMeshtastic()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun respondPairing(
@@ -359,33 +453,51 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.scheduler.authorizeDesktop(fingerprint, authorized)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun purge(startDate: Long, endDate: Long, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
 
             val disp = mBackend.datastore.purge(Date(startDate), Date(endDate))
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
                     {
                         mBackend.scheduler.broadcastTransactionResult(HandshakeResult(0, 0, HandshakeResult.TransactionStatus.STATUS_SUCCESS))
-                        callback.onComplete()
+                        safeCallback { callback.onComplete() }
                     },
-                    { err -> callback.onError(err.message)}
+                    { err -> safeCallback { callback.onError(err.message)} }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
 
         }
 
@@ -393,98 +505,143 @@ class ScatterRoutingService : LifecycleService() {
         override fun purgeIdentities(purge: Boolean, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
 
             val disp = mBackend.datastore.purgeIdentities(purge)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
                     {
                         mBackend.scheduler.broadcastTransactionResult(HandshakeResult(1, 0, HandshakeResult.TransactionStatus.STATUS_SUCCESS))
-                        callback.onComplete()
+                        safeCallback { callback.onComplete() }
                     },
-                    { err -> callback.onError(err.message)}
+                    { err -> safeCallback { callback.onError(err.message)} }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun purgeIdentity(identity: ParcelUuid, purge: Boolean, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
 
             val disp = mBackend.datastore.purgeIdentities(identity.uuid, purge)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
                     {
                         mBackend.scheduler.broadcastTransactionResult(HandshakeResult(1, 0, HandshakeResult.TransactionStatus.STATUS_SUCCESS))
-                        callback.onComplete()
+                        safeCallback { callback.onComplete() }
                     },
-                    { err -> callback.onError(err.message)}
+                    { err -> safeCallback { callback.onError(err.message)} }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun onAppCallback(callback: SbAppCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp =
                 mBackend.datastore.getDesktopApps()
                     .map { v->
                         //LOG.v("got desktop app ${v.name} ${v.remoteFingerprint.b64()}")
-                        callback.onDesktopApp(v)
+                        safeCallback { callback.onDesktopApp(v) }
                     }.ignoreElements()
                     .andThen(mBackend.datastore.getApps())
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .doOnComplete {
                    // LOG.v("desktop get complete")
-                    callback.onApp(null)
+                    safeCallback { callback.onApp(null) }
                 }
                 .subscribe(
                     { v ->
-                        callback.onApp(v)
+                        safeCallback { callback.onApp(v) }
                     },
-                    { err -> callback.onError(err.message) }
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun removeApp(id: String, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.deleteApp(id)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun removeDesktopApp(pubkey: ByteArray, callback: UnitCallback) {
             checkSuperuserPermission()
             LOG.v("removeDesktopApp ${pubkey.size}")
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.deleteDesktopApp(pubkey)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
+                    { safeCallback { callback.onComplete() } },
                     { err ->
                         if (err is RxJavaAssemblyException) {
                             err.fillInStackTrace()
                             LOG.e(err.stacktrace())
                         }
-                        callback.onError(err.message)
+                        safeCallback { callback.onError(err.message) }
                     }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun confirmIdentityImport(
@@ -495,15 +652,24 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkSuperuserPermission()
             val h = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(h, binderCallback)
+                ?: return
             val disp = mBackend.scheduler.confirmIdentityImport(handle.uuid, identity.uuid)
-                .doOnDispose { callbackHandles.remove(h) }
-                .doFinally { callbackHandles.remove(h) }
+                .doOnDispose {
+                    callbackHandles.remove(h)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(h)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[h] = Callback(callingPackageName, disp)
+            callbackHandles[h] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -527,6 +693,9 @@ class ScatterRoutingService : LifecycleService() {
         override fun getAppPermissions(identity: ParcelUuid, callback: StringCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.getACLs(identity.uuid)
                 .flatMapObservable { acl -> Observable.fromIterable(acl) }
                 .map { acl -> acl.packageName }
@@ -534,33 +703,48 @@ class ScatterRoutingService : LifecycleService() {
                     list.add(acl)
                     return@reduce list
                 }
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { s -> callback.onString(s) },
-                    { err -> callback.onError(err.message) }
+                    { s -> safeCallback { callback.onString(s) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun stopDesktopApi(callback: UnitCallback) {
             checkSuperuserPermission()
             mBackend.scheduler.stopDesktopServer()
-            callback.onComplete()
+            safeCallback { callback.onComplete() }
         }
 
         override fun startDesktopApi(name: String, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.scheduler.startDesktopServer(name)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -607,7 +791,7 @@ class ScatterRoutingService : LifecycleService() {
          * @param callback callback that immediately calls onComplete()
          */
         override fun ping(callback: UnitCallback) {
-            callback.onComplete()
+            safeCallback { callback.onComplete() }
         }
 
         /**
@@ -638,16 +822,25 @@ class ScatterRoutingService : LifecycleService() {
         override fun getByApplicationAsync(application: String, limit: Int, callback: ScatterMessageCallback) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.getApiMessages(application, limit = limit)
                 .flatMapObservable { m -> Observable.fromIterable(m) }
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
-                .doFinally { callback.onComplete() }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally { safeCallback { callback.onComplete() } }
                 .subscribe(
-                    { res -> callback.onScatterMessage(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onScatterMessage(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -666,6 +859,9 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.getApiMessagesReceiveDate(
                 application,
                 Date(startDate),
@@ -673,28 +869,43 @@ class ScatterRoutingService : LifecycleService() {
                 limit = limit
             )
                 .flatMapObservable { m -> Observable.fromIterable(m) }
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
-                .doFinally { callback.onComplete() }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally { safeCallback { callback.onComplete() } }
                 .subscribe(
-                    { res -> callback.onScatterMessage(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onScatterMessage(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun manualRefreshPeers(callback: UnitCallback) {
             checkAdminPermission()
             LOG.v("manualRefreshPeers")
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.refreshPeers()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -710,14 +921,23 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.signDataDetached(data, identity.uuid, callingPackageName)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { res -> callback.onData(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onData(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -735,14 +955,23 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.verifyData(data, sig, identity.uuid)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { res -> callback.onResult(res) },
-                    { err -> callback.onError(err.message) }
+                    { res -> safeCallback { callback.onResult(res) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -751,15 +980,24 @@ class ScatterRoutingService : LifecycleService() {
         override fun connectMeshtastic(config: MeshtasticConnectionConfig, auto: Boolean, callback: BoolCallback) {
             checkAdminPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.connectMeshtastic(config)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { res -> callback.onResult(res) },
-                    { err -> callback.onError(err.message?:err.toString()) }
+                    { res -> safeCallback { callback.onResult(res) } },
+                    { err -> safeCallback { callback.onError(err.message?:err.toString()) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
@@ -769,16 +1007,25 @@ class ScatterRoutingService : LifecycleService() {
         override fun meshtasticSync(callback: UnitCallback) {
             checkAdminPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
 
             val disp = mBackend.syncMeshtastic()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message ?: "") }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message ?: "") } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -793,14 +1040,23 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.sendMessages(messages, callingPackageName)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -812,14 +1068,23 @@ class ScatterRoutingService : LifecycleService() {
         override fun sendMessageAsync(message: ScatterMessage, callback: UnitCallback) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.sendMessage(message, callingPackageName)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -836,14 +1101,23 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         /**
@@ -860,20 +1134,32 @@ class ScatterRoutingService : LifecycleService() {
         ) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.sendAndSignMessages(message, identity.uuid, callingPackageName)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { err -> callback.onError(err.message) }
+                    { safeCallback { callback.onComplete() } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
         override fun getPermissionsGranted(callback: PermissionCallback) {
             checkAccessPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = Single.fromCallable {
                 val map = HashMap<String, Boolean>()
                 val advertise = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -902,48 +1188,72 @@ class ScatterRoutingService : LifecycleService() {
                 map[PermissionStatus.PERMISSION_LOCATION] = location
                 PermissionStatus(map)
             }
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { r -> callback.onPermission(r) },
-                    { e -> callback.onError(e.toString()) }
+                    { r -> safeCallback { callback.onPermission(r) } },
+                    { e -> safeCallback { callback.onError(e.toString()) } }
                 )
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun exportDatabase(uri: Uri, callback: UnitCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.dumpDatastore(uri)
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { callback.onComplete() },
-                    { e -> callback.onError(e.toString()) }
+                    { safeCallback { callback.onComplete() } },
+                    { e -> safeCallback { callback.onError(e.toString()) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
         override fun getConnectedDevices(callback: ConnectedDeviceCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.getConnectedDevices()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { v -> callback.onResult(v.toTypedArray()) },
-                    { e -> callback.onError(e.toString())}
+                    { v -> safeCallback { callback.onResult(v.toTypedArray()) } },
+                    { e -> safeCallback { callback.onError(e.toString())} }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
         override fun randomizeLuid(callback: UnitCallback) {
             checkSuperuserPermission()
             mBackend.advertiser.randomizeLuidAndRemove()
-            callback.onComplete()
+            safeCallback { callback.onComplete() }
         }
 
         /**
@@ -952,30 +1262,48 @@ class ScatterRoutingService : LifecycleService() {
         override fun getKnownPackagesAsync(callback: StringCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.getPackages()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { r -> callback.onString(r) },
-                    { err -> callback.onError(err.message) }
+                    { r -> safeCallback { callback.onString(r) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
 
 
         override fun getMetrics(callback: HandshakeCallback) {
             checkSuperuserPermission()
             val handle = generateNewHandle()
+            val binderCallback = callback.asBinder()
+            val deathSetup = setupDeathRecipient(handle, binderCallback)
+                ?: return
             val disp = mBackend.datastore.getStats()
-                .doOnDispose { callbackHandles.remove(handle) }
-                .doFinally { callbackHandles.remove(handle) }
+                .doOnDispose {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
+                .doFinally {
+                    callbackHandles.remove(handle)
+                    deathSetup.second()
+                }
                 .subscribe(
-                    { r -> callback.onResult(r) },
-                    { err -> callback.onError(err.message) }
+                    { r -> safeCallback { callback.onResult(r) } },
+                    { err -> safeCallback { callback.onError(err.message) } }
                 )
 
-            callbackHandles[handle] = Callback(callingPackageName, disp)
+            callbackHandles[handle] = Callback(callingPackageName, disp, deathSetup.first, binderCallback)
         }
     }
 
