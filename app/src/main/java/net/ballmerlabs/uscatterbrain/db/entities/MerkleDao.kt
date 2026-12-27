@@ -12,7 +12,6 @@ import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Flowable
 import io.reactivex.FlowableEmitter
-import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.subjects.CompletableSubject
@@ -616,7 +615,6 @@ abstract class MerkleDao {
 
     @Query("SELECT * FROM bundles")
     abstract fun getAllBundles(): List<MerkleBundle>
-
 
     @Update
     abstract fun bulkReplaceBundle(bundles: List<MerkleBundle>)

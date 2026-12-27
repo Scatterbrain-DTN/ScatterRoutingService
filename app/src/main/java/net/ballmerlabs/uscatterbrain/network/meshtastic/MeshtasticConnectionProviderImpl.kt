@@ -2,7 +2,6 @@ package net.ballmerlabs.uscatterbrain.network.meshtastic
 
 
 import com.jakewharton.rxrelay2.BehaviorRelay
-import io.ktor.http.Url
 import io.reactivex.Completable
 import io.reactivex.Maybe
 import io.reactivex.Observable
@@ -10,7 +9,6 @@ import io.reactivex.Single
 import io.reactivex.subjects.BehaviorSubject
 import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
 import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceState
-import net.ballmerlabs.scatterbrainsdk.ConnectedDeviceType
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.MeshtasticMode
 import net.ballmerlabs.scatterbrainsdk.internal.RouterData
@@ -19,17 +17,13 @@ import net.ballmerlabs.uscatterbrain.util.FirebaseWrapper
 import net.ballmerlabs.uscatterbrain.util.retryDelay
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import org.meshtastic.sdk.ConnectionState
-import org.meshtastic.sdk.TransportIdentity
 import org.meshtastic.sdk.transport.ble.BleTransport
 import org.meshtastic.sdk.transport.tcp.TcpTransport
-import java.net.InetSocketAddress
-import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
-import kotlin.collections.remove
 
 @Singleton
 class MeshtasticConnectionProviderImpl @Inject constructor(

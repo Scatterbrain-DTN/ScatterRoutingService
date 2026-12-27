@@ -1,8 +1,6 @@
 package net.ballmerlabs.uscatterbrain.mock.meshtastic
 
 import android.content.IntentFilter
-import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticConnectionScope
-
 import dagger.Binds
 import dagger.BindsInstance
 import dagger.Module
@@ -12,9 +10,8 @@ import io.reactivex.Scheduler
 import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.ScatterbrainThreadFactory
+import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticConnectionScope
 import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticConnectionSubcomponent
 import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticConnectionSubcomponent.NamedSchedulers
 import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticRadioModule
@@ -23,7 +20,6 @@ import net.ballmerlabs.uscatterbrain.network.meshtastic.MeshtasticSessionSubcomp
 import org.meshtastic.sdk.RadioClient
 import org.mockito.kotlin.mock
 import javax.inject.Named
-import javax.inject.Singleton
 
 @MeshtasticConnectionScope
 @Subcomponent(modules = [

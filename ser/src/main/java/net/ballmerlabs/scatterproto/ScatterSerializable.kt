@@ -1,7 +1,6 @@
 package net.ballmerlabs.scatterproto
 import com.github.davidmoten.rx2.Bytes
 import com.google.protobuf.ByteString
-import com.google.protobuf.CodedInputStream
 import com.google.protobuf.GeneratedMessage
 import com.google.protobuf.MessageLite
 import io.reactivex.Completable

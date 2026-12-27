@@ -12,7 +12,6 @@ import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.network.b64
 import net.ballmerlabs.uscatterbrain.network.desktop.Broadcaster
 import net.ballmerlabs.uscatterbrain.network.desktop.DesktopApiSessionState
-import net.ballmerlabs.uscatterbrain.network.desktop.DesktopApiSubcomponent
 import net.ballmerlabs.uscatterbrain.network.desktop.DesktopSessionScope
 import net.ballmerlabs.uscatterbrain.network.desktop.DesktopSessionSubcomponent
 import net.ballmerlabs.uscatterbrain.network.desktop.IdentityImportState

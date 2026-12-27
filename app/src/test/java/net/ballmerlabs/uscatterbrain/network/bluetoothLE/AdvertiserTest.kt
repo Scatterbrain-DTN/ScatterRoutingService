@@ -1,30 +1,23 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE
 
 import android.app.AlarmManager
-import android.bluetooth.*
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.bluetooth.le.AdvertisingSetCallback
 import android.content.Context
 import android.os.Build
 import io.reactivex.Completable
-import java.util.concurrent.locks.ReentrantLock
-import java.lang.reflect.WildcardType
-import java.lang.reflect.Type
-import java.lang.reflect.ParameterizedType
-import org.mockito.stubbing.Answer
-import org.mockito.Mockito.RETURNS_DEFAULTS
-import io.reactivex.Observable
-import io.reactivex.Maybe
 import io.reactivex.Flowable
+import io.reactivex.Maybe
+import io.reactivex.Observable
 import io.reactivex.Single
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.plugins.RxJavaPlugins
-import net.ballmerlabs.scatterproto.*
+import net.ballmerlabs.scatterproto.InputStreamObserver
+import net.ballmerlabs.scatterproto.Optional
+import net.ballmerlabs.scatterproto.Provides
 import net.ballmerlabs.uscatterbrain.ScatterbrainThreadFactory
-import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
-import net.ballmerlabs.uscatterbrain.db.entities.HashlessScatterMessage
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
-import net.ballmerlabs.uscatterbrain.db.entities.MerkleDao
-import net.ballmerlabs.uscatterbrain.db.entities.MerkleInsertCond
 import net.ballmerlabs.uscatterbrain.mock.DaggerFakeRoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.mock.FakeRoutingServiceComponent
 import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.FakeGattServerConnectionSubcomponent
@@ -33,7 +26,6 @@ import net.ballmerlabs.uscatterbrain.mock.network.bluetoothle.MockLeState
 import net.ballmerlabs.uscatterbrain.mock.network.wifidirect.MockWifiDirectBroadcastReceiver
 import net.ballmerlabs.uscatterbrain.mock.util.MockRouterPreferences
 import net.ballmerlabs.uscatterbrain.mock.util.mockLoggerGenerator
-import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
 import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacket
 import net.ballmerlabs.uscatterbrain.network.proto.getHashUuid
 import net.ballmerlabs.uscatterbrain.util.MockFirebaseWrapper
@@ -41,22 +33,29 @@ import net.ballmerlabs.uscatterbrain.util.getBogusRxBleDevice
 import net.ballmerlabs.uscatterbrain.util.logger
 import net.ballmerlabs.uscatterbrain.util.toBytes
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import scatterbrain.Bootstrap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.util.*
+import java.lang.reflect.ParameterizedType
+import java.lang.reflect.Type
+import java.lang.reflect.WildcardType
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU])

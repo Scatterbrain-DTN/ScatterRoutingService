@@ -6,7 +6,6 @@ import io.reactivex.Completable
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.GattServerConnection
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 
 interface CachedLeServerConnection  {
     val connection: GattServerConnection

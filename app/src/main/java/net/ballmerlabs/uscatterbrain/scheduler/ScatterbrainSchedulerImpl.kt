@@ -17,7 +17,6 @@ import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.disposables.Disposable
-import kotlinx.coroutines.rx2.await
 import kotlinx.serialization.json.Json
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
 import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig

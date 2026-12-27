@@ -11,19 +11,16 @@ import io.reactivex.plugins.RxJavaPlugins
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.rx2.rxCompletable
 import net.ballmerlabs.uscatterbrain.ScatterbrainThreadFactory
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.network.meshtastic.db.MeshtasticDao
 import net.ballmerlabs.uscatterbrain.network.meshtastic.db.RoomDeviceStorage
 import net.ballmerlabs.uscatterbrain.util.scatterLog
-import org.meshtastic.sdk.AutoReconnectConfig
 import org.meshtastic.sdk.LogLevel
 import org.meshtastic.sdk.RadioClient
 import org.meshtastic.sdk.RadioTransport
 import javax.inject.Named
-import kotlin.coroutines.CoroutineContext
 
 @MeshtasticConnectionScope
 @Subcomponent(modules = [

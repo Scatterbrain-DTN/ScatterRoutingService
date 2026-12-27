@@ -4,7 +4,6 @@ import androidx.room.concurrent.AtomicInt
 import com.google.protobuf.MessageLite
 import io.reactivex.Completable
 import io.reactivex.Flowable
-import io.reactivex.Maybe
 import io.reactivex.processors.PublishProcessor
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.uscatterbrain.util.scatterLog

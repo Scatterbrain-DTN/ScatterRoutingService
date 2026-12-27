@@ -1,6 +1,5 @@
 package net.ballmerlabs.uscatterbrain.network.desktop
 
-import com.goterl.lazysodium.interfaces.Box
 import com.goterl.lazysodium.interfaces.GenericHash
 import com.goterl.lazysodium.interfaces.KeyExchange
 import com.goterl.lazysodium.interfaces.Sign

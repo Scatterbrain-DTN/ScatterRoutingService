@@ -1,14 +1,11 @@
 package net.ballmerlabs.uscatterbrain.network.meshtastic.utils
 
 import com.google.protobuf.MessageLite
-import com.google.protobuf.Value
 import com.squareup.wire.EnumAdapter
 import com.squareup.wire.ProtoAdapter
-import com.squareup.wire.ProtoReader
 import com.squareup.wire.Syntax
 import com.squareup.wire.WireEnum
 import net.ballmerlabs.scatterproto.ScatterSerializable
-import net.ballmerlabs.uscatterbrain.network.meshtastic.PORT_NUMBER
 import net.ballmerlabs.uscatterbrain.network.proto.parseTypePrefixNoCrc
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import okio.ByteString
@@ -17,8 +14,6 @@ import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
-import org.meshtastic.sdk.RadioClient
-import scatterbrain.Hack
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream

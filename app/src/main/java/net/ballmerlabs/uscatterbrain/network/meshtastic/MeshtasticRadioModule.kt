@@ -2,8 +2,6 @@ package net.ballmerlabs.uscatterbrain.network.meshtastic
 
 import io.reactivex.Completable
 import io.reactivex.Flowable
-import io.reactivex.Single
-import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
 import org.meshtastic.sdk.ConnectionState
 
 interface MeshtasticRadioModule {
