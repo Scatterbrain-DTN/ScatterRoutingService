@@ -313,7 +313,7 @@ class ScatterbrainSchedulerImpl @Inject constructor(
                                 .andThen(advertiser.startAdvertise(advertiser.getHashLuid()))
                                 .andThen(leState.startServer())
                                 .andThen(startDesktop())
-                                .timeout(10, TimeUnit.SECONDS, timeoutScheduler)
+                                .timeout(30*6+5*5+1, TimeUnit.SECONDS, timeoutScheduler)
                         }
 
                         else -> {
