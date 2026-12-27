@@ -363,7 +363,7 @@ class ScatterRoutingService : LifecycleService() {
                     .doFinally { safeCallback { callback.onComplete() } }
                     .subscribe(
                         { res -> safeCallback { callback.onIdentity(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -390,7 +390,7 @@ class ScatterRoutingService : LifecycleService() {
                     .doFinally { safeCallback { callback.onComplete() } }
                     .subscribe(
                         { res -> safeCallback { callback.onIdentity(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -421,7 +421,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { res -> safeCallback { callback.onResult(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -456,7 +456,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -480,7 +480,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -504,7 +504,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -531,7 +531,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -564,7 +564,7 @@ class ScatterRoutingService : LifecycleService() {
                             )
                             safeCallback { callback.onComplete() }
                         },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
 
@@ -599,7 +599,7 @@ class ScatterRoutingService : LifecycleService() {
                             )
                             safeCallback { callback.onComplete() }
                         },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -632,7 +632,7 @@ class ScatterRoutingService : LifecycleService() {
                             )
                             safeCallback { callback.onComplete() }
                         },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -666,7 +666,7 @@ class ScatterRoutingService : LifecycleService() {
                             { v ->
                                 safeCallback { callback.onApp(v) }
                             },
-                            { err -> safeCallback { callback.onError(err.message) } }
+                            { err -> safeCallback { callback.onError(err.message ?: "") } }
                         )
             }
         }
@@ -689,7 +689,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -718,7 +718,7 @@ class ScatterRoutingService : LifecycleService() {
                                 err.fillInStackTrace()
                                 LOG.e(err.stacktrace())
                             }
-                            safeCallback { callback.onError(err.message) }
+                            safeCallback { callback.onError(err.message ?: "") }
                         }
                     )
             }
@@ -747,7 +747,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -794,7 +794,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { s -> safeCallback { callback.onString(s) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -823,7 +823,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -924,7 +924,7 @@ class ScatterRoutingService : LifecycleService() {
                     .doFinally { safeCallback { callback.onComplete() } }
                     .subscribe(
                         { res -> safeCallback { callback.onScatterMessage(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -967,7 +967,7 @@ class ScatterRoutingService : LifecycleService() {
                     .doFinally { safeCallback { callback.onComplete() } }
                     .subscribe(
                         { res -> safeCallback { callback.onScatterMessage(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -991,7 +991,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1024,7 +1024,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { res -> safeCallback { callback.onData(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1059,7 +1059,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { res -> safeCallback { callback.onResult(res) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1089,7 +1089,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { res -> safeCallback { callback.onResult(res) } },
-                        { err -> safeCallback { callback.onError(err.message ?: err.toString()) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "" ?: err.toString()) } }
                     )
             }
         }
@@ -1117,7 +1117,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message ?: "") } }
+                        { err -> safeCallback { callback.onError(err.message ?: "" ?: "") } }
                     )
             }
         }
@@ -1149,7 +1149,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1178,7 +1178,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1212,7 +1212,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1246,7 +1246,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { safeCallback { callback.onComplete() } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1376,7 +1376,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { r -> safeCallback { callback.onString(r) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
@@ -1400,7 +1400,7 @@ class ScatterRoutingService : LifecycleService() {
                     }
                     .subscribe(
                         { r -> safeCallback { callback.onResult(r) } },
-                        { err -> safeCallback { callback.onError(err.message) } }
+                        { err -> safeCallback { callback.onError(err.message ?: "") } }
                     )
             }
         }
