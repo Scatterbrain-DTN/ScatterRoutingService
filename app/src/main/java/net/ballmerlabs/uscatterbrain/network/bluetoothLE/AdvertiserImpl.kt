@@ -29,6 +29,7 @@ import net.ballmerlabs.uscatterbrain.WakeLockProvider
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser.Companion.LUID_DATA
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser.Companion.MERKLE_DATA
+import net.ballmerlabs.uscatterbrain.network.bluetoothLE.BluetoothLERadioModuleImpl.Companion.LUID_RANDOMIZE_DELAY
 import net.ballmerlabs.uscatterbrain.network.proto.UkeAnnouncePacket
 import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacket
 import net.ballmerlabs.uscatterbrain.network.proto.getHashUuid
@@ -393,13 +394,13 @@ class AdvertiserImpl @Inject constructor(
     override fun randomizeLuidIfOld(): Boolean {
         val now = Date()
         val old = lastLuidRandomize.getAndUpdate { old ->
-            if (now.compareTo(old) > BluetoothLERadioModuleImpl.LUID_RANDOMIZE_DELAY) {
+            if (now.compareTo(old) > LUID_RANDOMIZE_DELAY) {
                 now
             } else {
                 old
             }
         }
-        return old.compareTo(now) > BluetoothLERadioModuleImpl.LUID_RANDOMIZE_DELAY
+        return  now.time - old.time > LUID_RANDOMIZE_DELAY
     }
 
     private fun broadcastLuid() {
