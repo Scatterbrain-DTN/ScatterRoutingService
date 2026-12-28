@@ -1,9 +1,7 @@
 package net.ballmerlabs.uscatterbrain.mock.network.bluetoothle
 
-import android.app.PendingIntent
 import io.reactivex.Completable
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
-import org.mockito.kotlin.mock
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
@@ -49,19 +47,11 @@ class MockAdvertiser : Advertiser {
 
     }
 
-    override fun randomizeLuidIfOld(): Boolean {
-        return true
-    }
-
     override fun randomizeLuidAndRemove() {
 
     }
 
     override fun setRandomizeTimer(minutes: Int) {
 
-    }
-
-    override fun getAlarmIntent(): PendingIntent {
-        return mock {  }
     }
 }

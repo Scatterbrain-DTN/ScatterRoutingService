@@ -63,6 +63,4 @@ class PortSocket(
 interface ServerSocketManager {
 
     fun getServerSocket(): Single<PortSocket>
-
-    fun randomizePort()
 }

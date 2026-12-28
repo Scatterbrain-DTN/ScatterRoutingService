@@ -3,7 +3,6 @@ package net.ballmerlabs.uscatterbrain.db
 import android.content.Context
 import android.net.Uri
 import android.os.FileObserver
-import android.os.ParcelFileDescriptor
 import android.os.ParcelUuid
 import android.provider.DocumentsContract
 import android.util.Pair
@@ -45,8 +44,6 @@ import net.ballmerlabs.uscatterbrain.db.entities.JustFingerprint
 import net.ballmerlabs.uscatterbrain.db.entities.JustPackageSig
 import net.ballmerlabs.uscatterbrain.db.entities.KeylessIdentity
 import net.ballmerlabs.uscatterbrain.db.entities.Keys
-import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
-import net.ballmerlabs.uscatterbrain.db.entities.MerkleInsertCond
 import net.ballmerlabs.uscatterbrain.db.entities.Metrics
 import net.ballmerlabs.uscatterbrain.db.migration.Migrate30
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
@@ -72,7 +69,6 @@ import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
-import java.io.IOException
 import java.io.Serializable
 import java.util.Collections
 import java.util.Date
@@ -126,32 +122,6 @@ class ApiMessageBuilder(from: UUID?, id: UUID) : ScatterMessage.Builder(
         fun newInstance(file: File, id: UUID, from: UUID?): ScatterMessage.Builder {
             return ApiMessageBuilder(from, id).setFile(file)
         }
-
-        /**
-         * creates a new Builder instance using a file. Files are copied into the
-         * Scatterbrain datastore when this messsage is inserted
-         * @param descriptor file for this message
-         * @param ext file extension
-         * @param mime mime type
-         * @param name filename for file
-         * @param from sender fingerprint
-         * @return builder class
-         */
-        fun newInstance(
-            descriptor: FileDescriptor,
-            ext: String,
-            mime: String,
-            name: String,
-            id: UUID,
-            from: UUID?,
-        ): ScatterMessage.Builder {
-            return ApiMessageBuilder(from, id).setFile(
-                ParcelFileDescriptor.dup(descriptor),
-                ext,
-                mime,
-                name
-            )
-        }
     }
 }
 
@@ -172,7 +142,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     private val leState: LeState,
 ) : ScatterbrainDatastore {
     private val LOG by scatterLog()
-    private val mOpenFiles: ConcurrentHashMap<File, OpenFile> = ConcurrentHashMap()
     private val userFilesDir: File = File(ctx.filesDir, USER_FILES_PATH)
     private val cacheFilesDir: File = File(ctx.filesDir, CACHE_FILES_PATH)
     private val streamFileDir: File = File(ctx.filesDir, CACHE_STREAMS_PATH)
@@ -222,11 +191,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                     }
                     .subscribeOn(databaseScheduler)
             ).doOnComplete { LOG.v("insertMessages complete") }
-    }
-
-    override fun insertMessages(messages: List<DbMessage>): Completable {
-        return Observable.fromIterable(messages)
-            .concatMapCompletable { scatterMessage -> insertMessages(scatterMessage) }
     }
 
     override fun getPackages(): Single<ArrayList<String>> {
@@ -493,18 +457,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             state + 1
         })
 
-    override val allFiles: Observable<String>
-        get() = mDatastore.scatterMessageDao().allFiles
-            .toObservable()
-            .flatMap { source -> Observable.fromIterable(source) }
-
-    override fun getMessagesByIdentity(id: KeylessIdentity): Observable<DbMessage> {
-        return mDatastore.scatterMessageDao().getByIdentity(id.fingerprint)
-            .subscribeOn(databaseScheduler)
-            .toObservable()
-            .flatMap { source -> Observable.fromIterable(source) }
-    }
-
     override fun getMessageByPath(path: String): Single<DbMessage> {
         return mDatastore.scatterMessageDao().getByFilePath(path)
             .subscribeOn(databaseScheduler)
@@ -750,28 +702,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                     kid,
                     keys2keysBytes(id.extraKeys)
                 )
-            }.flatMapCompletable { ids ->
-                this.insertIdentity(ids)
-            }
-    }
-
-    override fun insertApiIdentities(identities: List<net.ballmerlabs.scatterbrainsdk.Identity>): Completable {
-        return Observable.fromIterable(identities)
-            .map { identity ->
-                val kid = KeylessIdentity(
-                    identity.name,
-                    identity.publicKey,
-                    identity.sig,
-                    identity.fingerprint,
-                    null
-                )
-                Identity(
-                    kid,
-                    keys2keysBytes(identity.extraKeys)
-                )
-            }.reduce(ArrayList<Identity>()) { list, id ->
-                list.add(id)
-                list
             }.flatMapCompletable { ids ->
                 this.insertIdentity(ids)
             }
@@ -1246,34 +1176,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             .doFinally { LOG.v("awaitAllMerkle completed") }
     }
 
-    private fun iterativeMerkleInsert(
-        message: HashlessScatterMessage,
-        point: MerkleInsertCond,
-        bundles: ArrayList<MerkleBundle>,
-    ) {
-        if (point.complete(message.fileGlobalHash)) {
-            message.bundle = point.parent
-            mDatastore.merkleDao().updateBundleForMessage(point.parent, message.messageID!!)
-        } else {
-            val bundle = bundles.removeLastOrNull()!!
-            val isp = mDatastore.merkleDao().getInsertionPointWithoutDb(
-                message.fileGlobalHash,
-                bundle.id!!,
-                point.pos
-            )!!
-            if (point.childOne) {
-                mDatastore.merkleDao().updateParentChildOne(point.parent, bundle.id!!)
-                iterativeMerkleInsert(message, isp, bundles)
-            } else if (point.childTwo) {
-                mDatastore.merkleDao().updateParentChildTwo(point.parent, bundle.id!!)
-                iterativeMerkleInsert(message, isp, bundles)
-            }
-
-        }
-
-        //LOG.v("iterativeMerkleInsert end")
-    }
-
     /**
      * Delete a message while holding the merkle lock. Rehash and insertMerkle hold the same
      * lock; deleting outside it let a rehash observe a leaf whose message vanished mid-pass.
@@ -1496,10 +1398,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             .deleteByPath(path.absolutePath)
     }
 
-    override fun messageCount(): Int {
-        return mDatastore.scatterMessageDao().messageCount()
-    }
-
     override fun clear() {
         mDatastore.clearAllTables()
     }
@@ -1509,32 +1407,10 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             if (!path.exists()) {
                 throw FileNotFoundException()
             }
-            if (!close(path)) {
-                throw IllegalStateException("failed to close file")
-            }
             if (!path.delete()) {
                 throw IllegalStateException("failed to delete file")
             }
         }
-    }
-
-    override fun isOpen(path: File): Boolean {
-        return mOpenFiles.containsKey(path)
-    }
-
-    override fun close(path: File): Boolean {
-        if (isOpen(path)) {
-            val f = mOpenFiles[path]
-            if (f != null) {
-                try {
-                    f.close()
-                } catch (e: IOException) {
-                    return false
-                }
-                mOpenFiles.remove(path)
-            }
-        }
-        return true
     }
 
     override val cacheDir: File
@@ -1571,29 +1447,9 @@ class ScatterbrainDatastoreImpl @Inject constructor(
         return path.length()
     }
 
-    override fun open(path: File): Single<OpenFile> {
-        return Single.fromCallable {
-            val old = mOpenFiles[path]
-            if (old == null) {
-                val f = OpenFile(path, false)
-                mOpenFiles[path] = f
-                f
-            } else {
-                old
-            }
-        }
-    }
-
     override fun deleteMessage(message: GlobalHash): Completable {
         return mDatastore.scatterMessageDao().delete(message)
             .andThen(deleteFile(File(message.filePath)))
-    }
-
-    override fun deleteMessage(message: File): Completable {
-        return mDatastore.scatterMessageDao().getByFilePath(message.absolutePath)
-            .flatMapObservable { m -> Observable.fromIterable(m) }
-            .flatMapCompletable { m -> deleteMessage(m.file.global) }
-
     }
 
     override fun deleteMessage(message: ScatterMessage): Completable {

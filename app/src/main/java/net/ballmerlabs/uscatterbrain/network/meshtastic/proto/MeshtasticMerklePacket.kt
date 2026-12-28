@@ -1,10 +1,7 @@
 package net.ballmerlabs.uscatterbrain.network.meshtastic.proto
 
 import com.google.protobuf.kotlin.toByteString
-import io.reactivex.Observable
-import io.reactivex.Single
 import net.ballmerlabs.sbproto.SbPacket
-import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
 import net.ballmerlabs.uscatterbrain.network.meshtastic.MESHTASTIC_MAX_LEN
 import net.ballmerlabs.uscatterbrain.network.meshtastic.utils.SeqLike
@@ -39,14 +36,6 @@ class MeshtasticMerklePacket(
         get() = packet.seq
 
     companion object {
-        fun fromHandshake(obs: Observable<MerkleBundle>, seq: Int): Single<MeshtasticMerklePacket> {
-            return obs.take(MESHTASTIC_MAX_HASHES)
-                .filter { v -> v.hash != null }
-                .map { v -> v.hash!! }
-                .toList()
-                .map { hashes -> MeshtasticMerklePacket(seq, hashes) }
-        }
-
         val MESHTASTIC_MAX_HASHES: Long = floor((MESHTASTIC_MAX_LEN - Int.SIZE_BYTES) / LibsodiumInterface.MERKLE_HASH_SIZE.toDouble()).toLong() - 1
     }
 }

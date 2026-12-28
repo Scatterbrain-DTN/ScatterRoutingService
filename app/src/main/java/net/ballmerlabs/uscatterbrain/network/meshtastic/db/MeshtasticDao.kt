@@ -23,14 +23,8 @@ abstract class MeshtasticDao {
     @Query("SELECT * FROM meshtastic_sessions WHERE `key` = :key AND scope = :scope")
     abstract suspend fun getSession(key: String, scope: String): SessionEntity?
 
-    @Query("SELECT * FROM configs WHERE `key` = :key AND scope = :scope")
-    abstract suspend fun getConfig(key: String, scope: String): ConfigEntity?
-
     @Query("SELECT * FROM configs")
     abstract suspend fun selectAllConfigs(): List<ConfigEntity>
-
-    @Query("SELECT * FROM meshtastic_sessions")
-    abstract suspend fun selectAllSessions(): List<SessionEntity>
 
     @Query("SELECT * FROM meshtastic_nodes WHERE scope = :scope")
     abstract suspend fun loadNodesByScope(scope: String): List<Node>

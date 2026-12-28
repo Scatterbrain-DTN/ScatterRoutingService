@@ -30,13 +30,6 @@ data class ClientApp(
     var clientAppID: Long? = null
 }
 
-/**
- * internal class used for querying Room database by package name
- */
-data class JustPackageName(
-        var packageName: String
-)
-
 data class JustPackageSig(
     var packageSignature: String
 )

@@ -86,7 +86,6 @@ interface FakeDbRoutingServiceComponent {
         const val WIFI_SERVER = "wifi-server"
         const val MAIN_THREAD = "themainthread"
         const val TIMEOUT = "global-timeout"
-        const val BLE_ADVERTISE = "ble-advertise"
         const val WIFI_CONNECT = "wifi-connect"
     }
 
@@ -228,14 +227,6 @@ interface FakeDbRoutingServiceComponent {
             @Named(RoutingServiceComponent.NamedSchedulers.GLOBAL_COROUTINE)
             fun providesGlobalCoroutineScope(): CoroutineScope {
                 return CoroutineScope(Dispatchers.Default)
-            }
-
-            @Provides
-            @JvmStatic
-            @Singleton
-            @Named(NamedSchedulers.BLE_ADVERTISE)
-            fun providesAdvertiseScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.BLE_ADVERTISE))
             }
 
             @Provides

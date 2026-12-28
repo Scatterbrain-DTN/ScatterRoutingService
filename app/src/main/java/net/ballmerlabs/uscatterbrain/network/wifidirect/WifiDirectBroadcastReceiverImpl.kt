@@ -5,18 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.NetworkInfo
 import android.net.wifi.p2p.WifiP2pDevice
-import android.net.wifi.p2p.WifiP2pDeviceList
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager.EXTRA_NETWORK_INFO
 import android.net.wifi.p2p.WifiP2pManager.EXTRA_WIFI_P2P_DEVICE
 import android.net.wifi.p2p.WifiP2pManager.EXTRA_WIFI_P2P_INFO
-import android.net.wifi.p2p.WifiP2pManager.EXTRA_WIFI_STATE
 import android.net.wifi.p2p.WifiP2pManager.PeerListListener
 import android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION
 import android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION
 import android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION
-import android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_STATE_ENABLED
 import android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION
 import io.reactivex.Completable
 import io.reactivex.Maybe
@@ -32,8 +29,6 @@ import net.ballmerlabs.uscatterbrain.WifiGroupSubcomponent
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.BluetoothLEModule
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.LeState
-import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacket
-import net.ballmerlabs.uscatterbrain.network.wifidirect.WifiDirectBroadcastReceiver.P2pState
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -72,10 +67,6 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
     lateinit var timeoutScheduler: Scheduler
 
     @Inject
-    @Named(RoutingServiceComponent.NamedSchedulers.COMPUTATION)
-    lateinit var computationScheduler: Scheduler
-
-    @Inject
     lateinit var advertiser: Provider<Advertiser>
 
     @Inject
@@ -83,10 +74,7 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
 
     private val LOG by scatterLog()
 
-    private val thisDeviceChangedSubject = BehaviorSubject.create<WifiP2pDevice>()
     private val connectionSubject = BehaviorSubject.create<WifiP2pInfo>()
-    private val deviceListSubject = BehaviorSubject.create<WifiP2pDeviceList>()
-    private val p2pStateSubject = BehaviorSubject.create<P2pState>()
     private val currentGroup = BehaviorSubject.create<Maybe<WifiGroupSubcomponent>>()
     private val ignoreShutdown = AtomicBoolean(false)
     val actionDisposable = AtomicReference<Disposable>()
@@ -94,11 +82,8 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
     private val connectionPending = AtomicBoolean(false)
 
     private val mListener = PeerListListener { value ->
-        peerList.set(value.deviceList)
-        LOG.e("peersListener fired: ${peerList.get().size}")
-        deviceListSubject.onNext(value)
+        LOG.e("peersListener fired: ${value.deviceList.size}")
     }
-    private val peerList = AtomicReference<Collection<WifiP2pDevice>>(setOf())
 
 
     override fun connectionPending(pending: Boolean): Completable {
@@ -120,25 +105,7 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
         }
     }
 
-    override fun <T> wrapConnection(connection: Maybe<T>): Maybe<T> {
-        return connection
-            .doOnSubscribe { ignoreShutdown.set(true) }
-            .doFinally { ignoreShutdown.set(false) }
-    }
-
-    override fun <T> wrapConnection(connection: Observable<T>): Observable<T> {
-        return connection
-            .doOnSubscribe { ignoreShutdown.set(true) }
-            .doFinally { ignoreShutdown.set(false) }
-    }
-
     override fun <T> wrapConnection(connection: Single<T>): Single<T> {
-        return connection
-            .doOnSubscribe { ignoreShutdown.set(true) }
-            .doFinally { ignoreShutdown.set(false) }
-    }
-
-    override fun wrapConnection(connection: Completable): Completable {
         return connection
             .doOnSubscribe { ignoreShutdown.set(true) }
             .doFinally { ignoreShutdown.set(false) }
@@ -178,12 +145,6 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
         return currentGroup.firstOrError().flatMapMaybe { v -> v }
             .doOnSuccess { v -> LOG.w("getCurrentGroup ${v.request().name}") }
             .doOnComplete { LOG.w("getCurrentGroup empty") }
-    }
-
-    override fun awaitCurrentGroup(): Single<WifiGroupSubcomponent> {
-        return currentGroup
-            .flatMapMaybe { v -> v }
-            .firstOrError()
     }
 
     override fun createCurrentGroup(
@@ -263,28 +224,8 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
         }
     }
 
-    override fun createCurrentGroup(packet: UpgradePacket): Single<WifiGroupSubcomponent> {
-        return Single.defer {
-            val req = WifiDirectBootstrapRequest.create(
-                packet,
-                bootstrapRequestProvider
-            )
-            createCurrentGroup(req)
-        }
-    }
-
-    override fun connectedDevices(): Collection<WifiP2pDevice> {
-        return peerList.get()
-    }
-    private fun p2pStateChangedAction(intent: Intent) {
+    private fun p2pStateChangedAction() {
         LOG.v("WIFI_P2P_STATE_CHANGED_ACTION")
-        // Determine if Wifi P2P mode is enabledL
-        val state = intent.getIntExtra(EXTRA_WIFI_STATE, -1)
-        if (state == WIFI_P2P_STATE_ENABLED) {
-            p2pStateSubject.onNext(P2pState.STATE_ENABLED)
-        } else {
-            p2pStateSubject.onNext(P2pState.STATE_DISABLED)
-        }
     }
 
     private fun peersChangedAction(context: Context) {
@@ -323,26 +264,17 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
             LOG.e("device was null")
         } else {
             LOG.v("WIFI_P2P_THIS_DEVICE_CHANGED_ACTION ${device.isGroupOwner}")
-            thisDeviceChangedSubject.onNext(device)
         }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         when(val action = intent.action) {
-            WIFI_P2P_STATE_CHANGED_ACTION -> p2pStateChangedAction(intent)
+            WIFI_P2P_STATE_CHANGED_ACTION -> p2pStateChangedAction()
             WIFI_P2P_PEERS_CHANGED_ACTION -> peersChangedAction(context)
             WIFI_P2P_CONNECTION_CHANGED_ACTION -> connectionChangedAction(intent)
             WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> thisDeviceChangedAction(intent)
             else -> LOG.v("unhandled wifi p2p action $action")
         }
-    }
-
-    override fun observeP2pState(): Observable<P2pState> {
-        return p2pStateSubject
-    }
-
-    override fun observeThisDevice(): Observable<WifiP2pDevice> {
-        return thisDeviceChangedSubject
     }
 
     override fun observeConnectionInfo(): Observable<WifiDirectInfo> {
@@ -353,10 +285,6 @@ class WifiDirectBroadcastReceiverImpl @Inject constructor() : BroadcastReceiver(
                     groupOwnerAddress = i.groupOwnerAddress
                 ) }
 
-    }
-
-    override fun observePeers(): Observable<WifiP2pDeviceList> {
-        return deviceListSubject
     }
 
     override fun asReceiver(): BroadcastReceiver {

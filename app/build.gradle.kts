@@ -114,7 +114,6 @@ dependencies {
     val dagger_version = "2.59.2"
     implementation(libs.appcompat)
     implementation(libs.protobuf.kotlin)
-    implementation(libs.protobuf.kotlin)
     implementation(libs.room.runtime)
 
     implementation(libs.androidx.security.crypto)
@@ -183,7 +182,6 @@ dependencies {
 
     implementation(libs.androidx.room.rxjava2)
 
-    implementation(libs.rxjava2.extras)
     testImplementation(libs.rxjava)
 
     testImplementation(libs.rxandroid)
@@ -223,7 +221,6 @@ dependencies {
     // Optional -- Mockk framework
     testImplementation(libs.androidx.monitor)
     testImplementation(libs.androidx.core.ktx)
-    testImplementation(libs.androidx.core)
     androidTestImplementation(libs.junit)
     val work_version = "2.10.0"
 
@@ -231,7 +228,6 @@ dependencies {
     implementation(libs.androidx.work.runtime)
 
     // Kotlin + coroutines
-    implementation(libs.androidx.work.runtime)
 
     // optional - RxJava2 support
     implementation(libs.androidx.work.rxjava2)
@@ -248,7 +244,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.rx2)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.rxjava2.extras)
     implementation(project(":meshtastic-sdk:core"))
     implementation(project(":meshtastic-sdk:transport-tcp"))
     implementation(project(":meshtastic-sdk:transport-ble"))// pick a transport

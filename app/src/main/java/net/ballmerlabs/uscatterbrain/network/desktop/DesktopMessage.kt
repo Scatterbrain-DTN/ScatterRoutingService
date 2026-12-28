@@ -1,10 +1,7 @@
 package net.ballmerlabs.uscatterbrain.network.desktop
 
-import com.google.protobuf.ByteString
 import net.ballmerlabs.sbproto.SbPacket
-import net.ballmerlabs.scatterbrainsdk.ScatterMessage
 import net.ballmerlabs.scatterproto.ScatterSerializable
-import net.ballmerlabs.scatterproto.toProto
 import net.ballmerlabs.scatterproto.toUuid
 import scatterbrain.Desktop
 import scatterbrain.Scatterbrain.MessageType
@@ -22,18 +19,6 @@ data class DesktopMessage(
     val extension: String = p.extension,
 ): ScatterSerializable<Desktop.ApiMessage>(p, MessageType.MESSAGE) {
     companion object {
-        fun fromPacket(packet: ScatterMessage): DesktopMessage {
-            return DesktopMessage(
-                Desktop.ApiMessage.newBuilder()
-                .setFromFingerprint(packet.fromFingerprint?.toProto())
-                .setToFingerprint(packet.toFingerprint?.toProto())
-                .setMime(packet.mime)
-                .setId(packet.id.uuid.toProto())
-                .setBody(ByteString.copyFrom(packet.body))
-                .setApplication(packet.application)
-                .setExtension(packet.extension)
-                .build())
-        }
     }
 
     override fun validate(): Boolean {

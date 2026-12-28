@@ -61,20 +61,11 @@ open class BootstrapRequest  : Parcelable {
         extras.putSerializable(key, `val`)
     }
 
-    fun getIntExtra(key: String): Int {
-        return extras.getInt(key)
-    }
-
-    fun putIntExtra(key: String, int: Int) {
-        extras.putInt(key, int)
-    }
-
     fun getSerializableExtra(key: String): Serializable {
         return extras.getSerializable(key)!!
     }
 
     companion object {
-        const val TRANSPORT_TO = "proto-to"
         @JvmField
         val CREATOR: Parcelable.Creator<BootstrapRequest> = object : Parcelable.Creator<BootstrapRequest> {
             override fun createFromParcel(`in`: Parcel): BootstrapRequest {

@@ -21,9 +21,7 @@ import net.ballmerlabs.uscatterbrain.BootstrapRequestSubcomponent
 import net.ballmerlabs.uscatterbrain.R
 import net.ballmerlabs.uscatterbrain.RouterPreferences
 import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
-import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionFactory
 import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionScope
-import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionSubcomponent
 import net.ballmerlabs.uscatterbrain.TransactionFinalizer
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.network.TransactionError
@@ -90,12 +88,9 @@ class BluetoothLERadioModuleImpl @Inject constructor(
     private val cachedLeServerConnection: CachedLeServerConnection,
     private val connection: CachedLeConnection,
     private val device: RxBleDevice,
-    val factory: ScatterbrainTransactionFactory,
     private val currentLuid: UUID,
     private val scheduler: ScatterbrainScheduler,
     private val broadcastReceiver: WifiDirectBroadcastReceiver,
-    @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_READ) private val bleReadScheduler: Scheduler,
-    @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_WRITE) private val bleWriteScheduler: Scheduler,
     @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) private val timeoutScheduler: Scheduler,
     private val finalizer: TransactionFinalizer,
     private val broadcastReceiverState: BroadcastReceiverState
@@ -104,7 +99,6 @@ class BluetoothLERadioModuleImpl @Inject constructor(
 
     private val sessionCounter = AtomicInteger()
     private val shutdownGroupDisp = AtomicReference<Disposable>(null)
-    private val transactionLock = Any()
     private val transactionDisposable = AtomicReference<Disposable>(null)
 
     private val ongoingTransaction: AtomicReference<MaybeSubject<HandshakeResult>> =
@@ -124,8 +118,6 @@ class BluetoothLERadioModuleImpl @Inject constructor(
     private val currentSession = AtomicReference<LeDeviceSession?>(null)
 
     companion object {
-        const val LUID_RANDOMIZE_DELAY = 400
-
         // scatterbrain service uuid. This is the same for every scatterbrain router.
        // val SERVICE_UUID_NEXT: UUID = UUID.fromString("9a21e79f-4a6d-4e28-95c6-257f5e47fd90")
         val SERVICE_UUID_NEXT: UUID = UUID.fromString("9a21e79f-4a6d-4e28-95c6-257f5e47fd91")
@@ -149,12 +141,6 @@ class BluetoothLERadioModuleImpl @Inject constructor(
 
 
     }
-
-    private val powerSave: String?
-        get() = preferences.getString(
-            mContext.getString(R.string.pref_powersave),
-            mContext.getString(R.string.powersave_active)
-        ).blockingGet()
 
     /**
      * Select the bootstrap protocol we should vote for in leader election
@@ -687,10 +673,6 @@ class BluetoothLERadioModuleImpl @Inject constructor(
             luid,
             device
         )
-    }
-
-    override fun isBusy(): Boolean {
-        return ongoingTransaction.get() != null
     }
 
     override fun handleConnection(

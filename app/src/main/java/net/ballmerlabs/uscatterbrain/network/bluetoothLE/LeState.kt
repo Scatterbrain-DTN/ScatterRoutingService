@@ -3,7 +3,6 @@ package net.ballmerlabs.uscatterbrain.network.bluetoothLE
 import com.polidea.rxandroidble2.RxBleDevice
 import com.polidea.rxandroidble2.scan.ScanResult
 import io.reactivex.Completable
-import io.reactivex.Observable
 import io.reactivex.Single
 import net.ballmerlabs.scatterproto.incrementUUID
 import net.ballmerlabs.uscatterbrain.GattServerConnectionSubcomponent
@@ -53,31 +52,6 @@ interface LeState {
 
 
     /**
-     * Returns true if internal logic suggests we should connect to this peer
-     * currently this means the peer is not in the active transaction set
-     *
-     * @param res ScanResult containing luid of remote peer. If luid is not present this function returns false
-     *
-     * @return true if we should connect
-     */
-    fun shouldConnect(res: ScanResult): Boolean
-
-    /**
-     * Returns true if internal logic suggests we should connect to this peer
-     * currently this means the peer is not in the active transaction set
-     *
-     * @param luid the remote peer's luid
-     *
-     * @return true if we should connect
-     */
-    fun shouldConnect(luid: UUID): Boolean
-
-    /**
-     * Gets the number of peers in the active transaction set
-     */
-    fun activeCount(): Int
-
-    /**
      * Establishes a physical BLE connection with the remote peer, adding
      * it to the connection cache and allocation transaction state if successful.
      * if the device is already connected, a cached connection / transaction is returned
@@ -103,14 +77,6 @@ interface LeState {
      * @return list of transaction handles
      */
     fun connection(): List<ScatterbrainTransactionSubcomponent>
-
-    /**
-     * Return an observable emitting peers that have been observed as disconnecting
-     * from EITHER the gatt client or server
-     *
-     * @return observable
-     */
-    fun observeDisconnects(): Observable<RxBleDevice>
 
     /**
      * Remove a peer from the active peers set.
@@ -149,18 +115,6 @@ interface LeState {
      * @return true if the peer was not active before
      */
     fun updateActive(uuid: UUID?): Boolean
-
-    /**
-     * Adds a peer to the active transaction set. This means no new connections
-     * will be attempted to this peer until new data becomes available or its
-     * luid is randomized.
-     *
-     * if the provided ScanResult doesn't contain an luid no action will be taken
-     *
-     * @param scanResult ScanResult from ble scan containing luid.
-     * @return true if the peer was not active before
-     */
-    fun updateActive(scanResult: ScanResult): Boolean
 
     /**
      * Handle an existing scan result

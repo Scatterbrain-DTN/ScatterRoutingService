@@ -28,7 +28,6 @@ import javax.inject.Named
 interface FakeMeshtasticConnectionSubcomponent: MeshtasticConnectionSubcomponent {
 
     companion object {
-        const val REMOTE_STATE = "remote-mesh-state"
         const val MY_ID = "my-id"
     }
 

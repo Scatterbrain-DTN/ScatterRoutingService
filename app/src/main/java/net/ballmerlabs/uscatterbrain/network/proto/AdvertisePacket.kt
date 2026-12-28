@@ -63,15 +63,6 @@ class AdvertisePacket(packet: Advertise) :
         }
 
         /**
-        * Sets the declarehashes mode flag for future message transfer
-         * @param mode to set, defaults to MERKLEPROOF
-         * @return builder
-         */
-        fun setDeclareHashesMode(mode: DeclareHashesMode) = apply {
-            this.mode = mode
-        }
-
-        /**
          * Build advertise packet.
          *
          * @return the advertise packet

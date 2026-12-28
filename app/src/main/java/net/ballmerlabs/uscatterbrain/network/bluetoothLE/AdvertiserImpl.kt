@@ -1,6 +1,5 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE
 
-import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.AdvertiseData
@@ -29,7 +28,6 @@ import net.ballmerlabs.uscatterbrain.WakeLockProvider
 import net.ballmerlabs.uscatterbrain.db.Datastore
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser.Companion.LUID_DATA
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.Advertiser.Companion.MERKLE_DATA
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.BluetoothLERadioModuleImpl.Companion.LUID_RANDOMIZE_DELAY
 import net.ballmerlabs.uscatterbrain.network.proto.UkeAnnouncePacket
 import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacket
 import net.ballmerlabs.uscatterbrain.network.proto.getHashUuid
@@ -38,7 +36,6 @@ import net.ballmerlabs.uscatterbrain.util.FirebaseWrapper
 import net.ballmerlabs.uscatterbrain.util.retryDelay
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import net.ballmerlabs.uscatterbrain.util.toBytes
-import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -59,7 +56,6 @@ class AdvertiserImpl @Inject constructor(
     private val wifiDirectBroadcastReceiver: WifiDirectBroadcastReceiver,
     private val client: RxBleClient,
     val preferences: RouterPreferences,
-    @Named(RoutingServiceComponent.NamedSchedulers.BLE_ADVERTISE) private val advertiseScheduler: Scheduler,
     @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) private val timeoutScheduler: Scheduler,
     @Named(RoutingServiceComponent.NamedSchedulers.DATABASE) private val databaseScheduler: Scheduler,
 ) : Advertiser {
@@ -72,7 +68,6 @@ class AdvertiserImpl @Inject constructor(
 
     // luid is a temporary unique identifier used for a single transaction.
     private val myLuid: AtomicReference<UUID> = AtomicReference(UUID.randomUUID())
-    private val lastLuidRandomize = AtomicReference(Date())
     private val randomizeLuidDisp = AtomicReference<Disposable?>(null)
     private val busy = BehaviorSubject.create<Boolean>()
     private val forgets = ConcurrentHashMap<UUID, Boolean>()
@@ -176,17 +171,6 @@ class AdvertiserImpl @Inject constructor(
         }
     }
 
-    override fun getAlarmIntent(): PendingIntent {
-        return Intent(context, LuidRandomizeReceiver::class.java).let {
-            PendingIntent.getBroadcast(
-                context,
-                0,
-                it,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT
-            )
-        }
-    }
-
     override fun setAdvertisingLuid(): Completable {
         val currentLuid = getHashLuid()
         return setAdvertisingLuid(currentLuid)
@@ -272,18 +256,6 @@ class AdvertiserImpl @Inject constructor(
             n.remove(n.keys.first())
             return shrinkUkes(n)
         }
-    }
-
-    private fun awaitAdvertiseDataUpdate(): Completable {
-        return advertisingDataUpdated
-            .firstOrError()
-            .flatMapCompletable { status ->
-                if (status == AdvertisingSetCallback.ADVERTISE_SUCCESS)
-                    Completable.complete()
-                else
-                    Completable.error(IllegalStateException("failed to set advertising data: $status"))
-            }
-
     }
 
     /**
@@ -393,18 +365,6 @@ class AdvertiserImpl @Inject constructor(
             advertise.retryDelay(5, 5)
 
         }
-    }
-
-    override fun randomizeLuidIfOld(): Boolean {
-        val now = Date()
-        val old = lastLuidRandomize.getAndUpdate { old ->
-            if (now.compareTo(old) > LUID_RANDOMIZE_DELAY) {
-                now
-            } else {
-                old
-            }
-        }
-        return  now.time - old.time > LUID_RANDOMIZE_DELAY
     }
 
     private fun broadcastLuid() {

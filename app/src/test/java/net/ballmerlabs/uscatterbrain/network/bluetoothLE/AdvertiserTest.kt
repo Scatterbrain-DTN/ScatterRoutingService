@@ -125,7 +125,6 @@ class AdvertiserTest {
             leState = { leState },
             manager = manager,
             wakeLockProvider = mock {  },
-            advertiseScheduler = scheduler,
             timeoutScheduler = scheduler,
             databaseScheduler = ioScheduler,
             wifiDirectBroadcastReceiver = MockWifiDirectBroadcastReceiver(mock()),

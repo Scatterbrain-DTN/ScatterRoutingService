@@ -19,8 +19,7 @@ class NotifyCharacteristicChangedOperation(
 ) : SingleResponseOperation<Int>(
     gattServerConnection,
     GattServerOperationType.NOTIFY,
-    timeoutConfiguration,
-    mac
+    timeoutConfiguration
 ) {
     fun tryNotify(
         device: BluetoothDevice,

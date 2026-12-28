@@ -47,10 +47,6 @@ class MockLeState(
 
     }
 
-    override fun observeDisconnects(): Observable<RxBleDevice> {
-        return Observable.never()
-    }
-
     override fun stopServer():  Completable {
         server = null
         return Completable.complete()
@@ -60,20 +56,6 @@ class MockLeState(
         return server
     }
 
-
-    override fun shouldConnect(res: ScanResult): Boolean {
-        val advertisingLuid = getAdvertisedLuid(res)
-        return advertisingLuid != null
-                && !activeLuids.containsKey(advertisingLuid)
-    }
-
-    override fun shouldConnect(luid: UUID): Boolean {
-        return !activeLuids.containsKey(luid)
-    }
-
-    override fun activeCount(): Int {
-        return activeLuids.size
-    }
 
     override fun establishConnectionCached(
         device: RxBleDevice,
@@ -117,10 +99,6 @@ class MockLeState(
 
     override fun updateActive(uuid: UUID?): Boolean {
         return if (uuid != null) activeLuids.put(uuid, true) == null else false
-    }
-
-    override fun updateActive(scanResult: ScanResult): Boolean {
-        return updateActive(getAdvertisedLuid(scanResult))
     }
 
     override fun processScanResult(remoteUuid: UUID, device: RxBleDevice): Completable {

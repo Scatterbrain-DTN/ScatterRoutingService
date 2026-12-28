@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 
 const val SCAN_REQUEST_CODE = 44
-const val SCAN_REQUEST_LEGACY = 45
 
 interface ScanBroadcastReceiver {
     companion object {

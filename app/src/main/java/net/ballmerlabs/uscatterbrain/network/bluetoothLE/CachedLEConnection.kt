@@ -60,12 +60,6 @@ interface CachedLeConnection {
     fun readIdentityPacket(): Single<IdentityPacket>
 
     /**
-     * reads a single luid packet
-     * @return single emitting luid packet
-     */
-    fun readLuid(): Single<LuidPacket>
-
-    /**
      * reads a single ack packet
      * @return single emititng ack packet
      */

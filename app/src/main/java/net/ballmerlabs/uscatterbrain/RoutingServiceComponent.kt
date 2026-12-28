@@ -80,7 +80,6 @@ interface RoutingServiceComponent {
         const val WIFI_SERVER = "wifi-server"
         const val MAIN_THREAD = "themainthread"
         const val TIMEOUT = "global-timeout"
-        const val BLE_ADVERTISE = "ble-advertise"
         const val WIFI_CONNECT = "wifi-connect"
         const val GLOBAL_COROUTINE = "global-coroutine-scope"
     }
@@ -226,14 +225,6 @@ interface RoutingServiceComponent {
             @Named(NamedSchedulers.DATABASE)
             fun provideDatabaseScheduler(): Scheduler {
                 return RxJavaPlugins.createIoScheduler(ScatterbrainThreadFactory(NamedSchedulers.DATABASE))
-            }
-
-            @Provides
-            @JvmStatic
-            @Singleton
-            @Named(NamedSchedulers.BLE_ADVERTISE)
-            fun providesAdvertiseScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.BLE_ADVERTISE))
             }
 
             @Provides

@@ -17,8 +17,7 @@ class SendResponseOperation(
 ) : SingleResponseOperation<ByteArray>(
     gattServerConnection,
     GattServerOperationType.SEND_RESPONSE,
-    timeoutConfiguration,
-    mac
+    timeoutConfiguration
 ) {
     override fun getCallback(rxBleGattCallback: GattServerConnection): Single<ByteArray> {
         return Single.just(data)

@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.network.proto
 
 import net.ballmerlabs.sbproto.SbPacket
-import net.ballmerlabs.scatterbrainsdk.ScatterMessage
 import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.scatterproto.toProto
 import net.ballmerlabs.scatterproto.toUuid
@@ -46,19 +45,6 @@ data class NoBodyDesktopMessage(
             }
 
             return NoBodyDesktopMessage(hb.build())
-        }
-
-        fun fromPacket(packet: ScatterMessage): NoBodyDesktopMessage {
-            return NoBodyDesktopMessage(
-                NoBodyMessage.newBuilder()
-                    .setFromFingerprint(packet.fromFingerprint?.toProto())
-                    .setToFingerprint(packet.toFingerprint?.toProto())
-                    .setMime(packet.mime)
-                    .setId(packet.id.uuid.toProto())
-                    .setApplication(packet.application)
-                    .setExtension(packet.extension)
-                    .build()
-            )
         }
     }
 

@@ -274,18 +274,6 @@ interface FakeRoutingServiceComponent {
             @Provides
             @JvmStatic
             @Singleton
-            @Named(RoutingServiceComponent.NamedSchedulers.BLE_ADVERTISE)
-            fun providesAdvertiseScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(
-                    ScatterbrainThreadFactory(
-                    RoutingServiceComponent.NamedSchedulers.BLE_ADVERTISE
-                    )
-                )
-            }
-
-            @Provides
-            @JvmStatic
-            @Singleton
             @Named(RoutingServiceComponent.NamedSchedulers.MAIN_THREAD)
             fun providesMainThreadScheduler(): Scheduler {
                 return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory("fakemain"))
@@ -409,7 +397,6 @@ interface FakeRoutingServiceComponent {
     fun gattConnectionBuilder(): FakeGattServerConnectionSubcomponent.Builder
     fun bootstrapSubcomponent(): Provider<BootstrapRequestSubcomponent.Builder>
     fun inject(provider: DatastoreImportProviderImpl?)
-    fun meshtasticConnectionBuilder(): FakeMeshtasticConnectionSubcomponent.Builder
 
 
     companion object {

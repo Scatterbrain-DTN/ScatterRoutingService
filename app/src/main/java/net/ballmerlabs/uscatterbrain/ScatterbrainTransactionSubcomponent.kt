@@ -22,8 +22,6 @@ import javax.inject.Named
 interface ScatterbrainTransactionSubcomponent {
 
     object NamedSchedulers {
-        const val BLE_READ = "ble-read"
-        const val BLE_WRITE = "ble-write"
         const val TRANS_IO = "trans-io"
         const val BLE_PARSE = "ble-parse"
     }
@@ -51,27 +49,14 @@ interface ScatterbrainTransactionSubcomponent {
             @Provides
             @JvmStatic
             @ScatterbrainTransactionScope
-            @Named(NamedSchedulers.BLE_READ)
-            fun providesBleReadScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.BLE_READ))
-            }
-
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
             fun providesTransactionFinalizer(
                 @Named(NamedSchedulers.TRANS_IO) transIo: Scheduler,
                 @Named(NamedSchedulers.BLE_PARSE) bleParse: Scheduler,
-                @Named(NamedSchedulers.BLE_WRITE) bleWrite: Scheduler,
-                @Named(NamedSchedulers.BLE_READ) bleRead: Scheduler,
             ): TransactionFinalizer {
                 return object : TransactionFinalizer {
                     override fun onFinalize() {
                         transIo.shutdown()
                         bleParse.shutdown()
-                        bleWrite.shutdown()
-                        bleRead.shutdown()
                     }
                 }
             }
@@ -82,14 +67,6 @@ interface ScatterbrainTransactionSubcomponent {
             @Named(NamedSchedulers.BLE_PARSE)
             fun providesBleParseScheduler(): Scheduler {
                 return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.BLE_PARSE))
-            }
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
-            @Named(NamedSchedulers.BLE_WRITE)
-            fun providesBleWriteScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.BLE_WRITE))
             }
 
             @Provides
@@ -109,18 +86,6 @@ interface ScatterbrainTransactionSubcomponent {
 
     fun wifiImpl(): WifiDirectRadioModuleImpl
     fun connection(): CachedLeConnection
-
-    @Named(NamedSchedulers.TRANS_IO)
-    fun transIo(): Scheduler
-
-    @Named(NamedSchedulers.BLE_WRITE)
-    fun bleWrite(): Scheduler
-
-    @Named(NamedSchedulers.BLE_READ)
-    fun bleRead(): Scheduler
-
-    @Named(NamedSchedulers.BLE_PARSE)
-    fun bleParse(): Scheduler
 
     fun device(): RxBleDevice
 

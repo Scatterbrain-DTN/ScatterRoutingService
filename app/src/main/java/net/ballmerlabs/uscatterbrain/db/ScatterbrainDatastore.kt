@@ -34,29 +34,6 @@ const val CACHE_STREAMS_PATH = "streamsFiles"
 
 data class ACL(val packageName: String, val appsig: String)
 
-class OpenFile(path: File, append: Boolean) : Closeable {
-    private val inputStream: FileInputStream
-    private var mOs: FileOutputStream
-    private val mFile: File = path
-    private var mLocked: Boolean
-
-    @Throws(IOException::class)
-    override fun close() {
-        inputStream.close()
-        mOs.close()
-    }
-
-    init {
-        mOs = FileOutputStream(mFile, append)
-        inputStream = FileInputStream(mFile)
-        mLocked = false
-    }
-}
-
-
-
-
-
 fun sigSize(message: Verifiable): Int {
     val tosize = message.toFingerprint.size * Long.SIZE_BYTES * 2
     val fromsize = message.fromFingerprint.size * Long.SIZE_BYTES * 2
@@ -137,34 +114,12 @@ fun signEd25519(secretkey: ByteArray, message: Verifiable): ByteArray {
 
 
 
-fun getNoFilename(body: ByteArray): String {
-    val outhash = ByteArray(GenericHash.BYTES_MIN)
-    val state = ByteArray(LibsodiumInterface.sodium.crypto_generichash_statebytes())
-    LibsodiumInterface.sodium.crypto_generichash_init(state, null, 0, outhash.size)
-    LibsodiumInterface.sodium.crypto_generichash_update(state, body, body.size.toLong())
-    LibsodiumInterface.sodium.crypto_generichash_final(state, outhash, outhash.size)
-    val buf = ByteBuffer.wrap(outhash)
-    //note: this only is safe because crypto_generichash_BYTES_MIN is 16
-    return UUID(buf.long, buf.long).toString()
-}
-
 fun getGlobalHash(hashes: List<ByteArray>): ByteArray {
     val outhash = ByteArray(GenericHash.BYTES_MIN)
     val state = ByteArray(LibsodiumInterface.sodium.crypto_generichash_statebytes())
     LibsodiumInterface.sodium.crypto_generichash_init(state, null, 0, outhash.size)
     for (bytes in hashes) {
         LibsodiumInterface.sodium.crypto_generichash_update(state, bytes, bytes.size.toLong())
-    }
-    LibsodiumInterface.sodium.crypto_generichash_final(state, outhash, outhash.size)
-    return outhash
-}
-
-fun getGlobalHashDb(hashes: List<Hashes>): ByteArray {
-    val outhash = ByteArray(GenericHash.BYTES_MIN)
-    val state = ByteArray(LibsodiumInterface.sodium.crypto_generichash_statebytes())
-    LibsodiumInterface.sodium.crypto_generichash_init(state, null, 0, outhash.size)
-    for (bytes in hashes) {
-        LibsodiumInterface.sodium.crypto_generichash_update(state, bytes.hash, bytes.hash.size.toLong())
     }
     LibsodiumInterface.sodium.crypto_generichash_final(state, outhash, outhash.size)
     return outhash
@@ -192,8 +147,6 @@ interface ScatterbrainDatastore {
 
     fun insertStreamCached(stream: BlockDataStream, immediate: Boolean = true): Completable
 
-    fun insertMessages(messages: List<DbMessage>): Completable
-
     /**
      * gets a randomized list of messages from the datastore. Needs to be observed
      * to get async result
@@ -207,20 +160,6 @@ interface ScatterbrainDatastore {
             flag: List<MessageFlag>? = null,
             fileSize: Long? = null
     ): Flowable<BlockDataStream>
-
-    /**
-     * gets a list of all the files in the datastore.
-     * @return list of DiskFiles objects
-     */
-    val allFiles: Observable<String>
-
-    /**
-     * Retrieves a message by an identity room entity
-     *
-     * @param id room entity to search by
-     * @return livedata representation of list of messages
-     */
-    fun getMessagesByIdentity(id: KeylessIdentity): Observable<DbMessage>
 
     /**
      * insert identity packets from network to database
@@ -264,13 +203,6 @@ interface ScatterbrainDatastore {
      * @return completable
      */
     fun insertApiIdentity(identity: ApiIdentity): Completable
-
-    /**
-     * insert multiple identities into database
-     * @param identities list of identities
-     * @return completable
-     */
-    fun insertApiIdentities(identities: List<net.ballmerlabs.scatterbrainsdk.Identity>): Completable
 
     /**
      * gets an identity by fingerprint in api form
@@ -319,12 +251,6 @@ interface ScatterbrainDatastore {
     fun getDesktopApps(): Observable<DesktopApp>
 
     /**
-     * gets total message count
-     * @return count
-     */
-    fun messageCount(): Int
-
-    /**
      * deletes a message by file path synchronously
      * @param path
      * @return id of message deleted
@@ -343,21 +269,6 @@ interface ScatterbrainDatastore {
      * @return completable
      */
     fun deleteFile(path: File): Completable
-
-    /**
-     * checks if a file is cached open
-     * @param path
-     * @return true if file is open
-     */
-    fun isOpen(path: File): Boolean
-
-    /**
-     * close a file using cache
-     * @param path
-     * @return true of success, false if failure
-     */
-    fun close(path: File): Boolean
-    fun open(path: File): Single<OpenFile>
 
     /**
      * insert blockdatastream with isFile to datastore
@@ -522,13 +433,6 @@ interface ScatterbrainDatastore {
      * @param message message to delete
      * @return Completable
      */
-    fun deleteMessage(message: File): Completable
-
-    /**
-     * Deletes a message from the datastore
-     * @param message message to delete
-     * @return Completable
-     */
     fun deleteMessage(message: ScatterMessage): Completable
 
 
@@ -585,8 +489,4 @@ interface ScatterbrainDatastore {
     fun purgeIdentities(purge: Boolean): Completable
 
     fun purgeIdentities(fingerprint: UUID, purge: Boolean): Completable
-
-    enum class WriteMode {
-        APPEND, OVERWRITE
-    }
 }

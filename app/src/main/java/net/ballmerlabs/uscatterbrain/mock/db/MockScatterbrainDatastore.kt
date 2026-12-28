@@ -17,7 +17,6 @@ import net.ballmerlabs.scatterbrainsdk.internal.SbApp
 import net.ballmerlabs.uscatterbrain.db.ACL
 import net.ballmerlabs.uscatterbrain.db.HubResponse
 import net.ballmerlabs.uscatterbrain.db.MerkleElement
-import net.ballmerlabs.uscatterbrain.db.OpenFile
 import net.ballmerlabs.uscatterbrain.db.ScatterbrainDatastore
 import net.ballmerlabs.uscatterbrain.db.entities.ApiIdentity
 import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
@@ -25,7 +24,6 @@ import net.ballmerlabs.uscatterbrain.db.entities.DiskFile
 import net.ballmerlabs.uscatterbrain.db.entities.GlobalHash
 import net.ballmerlabs.uscatterbrain.db.entities.Hashes
 import net.ballmerlabs.uscatterbrain.db.entities.HashlessScatterMessage
-import net.ballmerlabs.uscatterbrain.db.entities.KeylessIdentity
 import net.ballmerlabs.uscatterbrain.db.entities.MerkleBundle
 import net.ballmerlabs.uscatterbrain.db.entities.Metrics
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
@@ -175,10 +173,6 @@ class MockScatterbrainDatastore @Inject constructor(
         return Completable.complete()
     }
 
-    override fun insertMessages(messages: List<DbMessage>): Completable {
-        return Completable.complete()
-    }
-
     override fun insertMessage(stream: WifiDirectRadioModule.BlockDataStream): Completable {
         return stream.sequencePackets.ignoreElements()
     }
@@ -243,13 +237,6 @@ class MockScatterbrainDatastore @Inject constructor(
         }, BackpressureStrategy.BUFFER)
     }
 
-    override val allFiles: Observable<String>
-        get() = Observable.empty()
-
-    override fun getMessagesByIdentity(id: KeylessIdentity): Observable<DbMessage> {
-        return Observable.empty()
-    }
-
     override fun insertIdentityPacket(identity: List<IdentityPacket>): Completable {
         return Completable.complete()
     }
@@ -271,10 +258,6 @@ class MockScatterbrainDatastore @Inject constructor(
     }
 
     override fun insertApiIdentity(identity: ApiIdentity): Completable {
-        return Completable.complete()
-    }
-
-    override fun insertApiIdentities(identities: List<net.ballmerlabs.scatterbrainsdk.Identity>): Completable {
         return Completable.complete()
     }
 
@@ -307,10 +290,6 @@ class MockScatterbrainDatastore @Inject constructor(
         return Observable.empty()
     }
 
-    override fun messageCount(): Int {
-        return 0
-    }
-
     override fun awaitAllMerkle(): Completable {
         return Completable.complete()
     }
@@ -323,18 +302,6 @@ class MockScatterbrainDatastore @Inject constructor(
 
     override fun deleteFile(path: File): Completable {
         return Completable.complete()
-    }
-
-    override fun isOpen(path: File): Boolean {
-        return false
-    }
-
-    override fun close(path: File): Boolean {
-        return false
-    }
-
-    override fun open(path: File): Single<OpenFile> {
-        return Single.error(IllegalStateException("unimplemented"))
     }
 
     override fun insertFile(stream: WifiDirectRadioModule.BlockDataStream): Single<Long> {
@@ -442,10 +409,6 @@ class MockScatterbrainDatastore @Inject constructor(
     }
 
     override fun deleteMessage(message: GlobalHash): Completable {
-        TODO("Not yet implemented")
-    }
-
-    override fun deleteMessage(message: File): Completable {
         TODO("Not yet implemented")
     }
 

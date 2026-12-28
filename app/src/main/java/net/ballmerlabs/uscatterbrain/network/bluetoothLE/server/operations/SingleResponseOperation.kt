@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.operations
 
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.os.DeadObjectException
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException
@@ -18,8 +17,7 @@ import java.util.concurrent.TimeoutException
 abstract class SingleResponseOperation<T: Any>(
     private val gattServerConnection: GattServerConnection,
     private val operationType: GattServerOperationType,
-    private val timeoutConfiguration: TimeoutConfiguration,
-    private val macAddr: BluetoothDevice
+    private val timeoutConfiguration: TimeoutConfiguration
 ) : QueueOperation<T>() {
     override fun protectedRun(
         emitter: ObservableEmitter<T>,

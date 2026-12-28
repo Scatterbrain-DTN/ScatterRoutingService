@@ -40,10 +40,6 @@ class MeshtasticRadioModuleImpl @Inject constructor(
     private val currentTransactions = ConcurrentHashMap<Int, MeshtasticSessionSubcomponent>()
     private val backlog = ConcurrentLinkedQueue<MeshtasticSessionSubcomponent>()
 
-    override fun popBacklog(): MeshtasticSessionSubcomponent? {
-        return backlog.poll()
-    }
-
     override fun startBacklog(from: Int) {
         val session = currentTransactions.compute(from) { k, v ->
             when (v) {
@@ -71,10 +67,6 @@ class MeshtasticRadioModuleImpl @Inject constructor(
         } else {
             session
         }
-    }
-
-    override fun stopSession(from: Int) {
-        currentTransactions.remove(from)
     }
 
     override fun getSessionCount(): Int {

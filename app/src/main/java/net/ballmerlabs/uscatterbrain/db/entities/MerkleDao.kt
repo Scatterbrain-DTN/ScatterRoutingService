@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.db.entities
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -11,7 +10,6 @@ import androidx.room.concurrent.AtomicInt
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Flowable
-import io.reactivex.FlowableEmitter
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.subjects.CompletableSubject
@@ -63,26 +61,6 @@ abstract class MerkleDao {
     @Query(
         """
         WITH RECURSIVE
-            child(hash, level) AS (
-                SELECT hash, 0 FROM bundles WHERE hash = :parent
-                UNION ALL
-                SELECT bundles.hash, child.level + 1 FROM bundles 
-                JOIN child ON bundles.childOne = child.hash
-                ORDER BY 2
-            )
-        SELECT * FROM bundles WHERE hash = (SELECT hash FROM child)
-    """
-    )
-    abstract fun getMerkleBundleUnderLimitRecursive(
-        parent: ByteArray,
-    ): Single<MerkleBundle>
-
-    @Query("UPDATE bundles SET hash = :hash WHERE id = :self")
-    abstract fun setBundleHash(hash: ByteArray, self: Long): Completable
-
-    @Query(
-        """
-        WITH RECURSIVE
             parent(id) AS (
                 select id from bundles where id = :id
                 UNION ALL
@@ -110,15 +88,6 @@ abstract class MerkleDao {
     """
     )
     abstract fun getBundlesRecursive(id: Long): List<MerkleBundle>
-
-    @Query(
-        """
-        SELECT bundles.* FROM bundles, bundles AS parent 
-        WHERE (parent.childOne = bundles.id OR parent.childTwo = bundles.id) AND bundles.hash != :hash
-        AND (parent.childOne = :id OR parent.childTwo = :id)
-        """
-    )
-    abstract fun getSiblingsExcludingHash(id: Long, hash: ByteArray): Single<List<MerkleBundle>>
 
     @Transaction
     @Query(
@@ -174,9 +143,6 @@ abstract class MerkleDao {
     }
 
     @Insert
-    abstract fun insertBundleEntity(bundles: List<MerkleBundle>): Single<List<Long>>
-
-    @Insert
     abstract fun insertBundleEntitySync(bundles: List<MerkleBundle>): List<Long>
 
     @Query(
@@ -208,20 +174,6 @@ abstract class MerkleDao {
 
     @Query("UPDATE messages SET bundle = :bundle WHERE messageID = :messageID")
     abstract fun updateBundleForMessage(bundle: Long, messageID: Long)
-
-    fun getInsertionPointWithoutDb(
-        hash: ByteArray,
-        id: Long,
-        pos: Long,
-    ): MerkleInsertCond? {
-        val childOne = isChildOne(hash, pos) ?: return null
-        return MerkleInsertCond(
-            parent = id,
-            childOne = childOne,
-            childTwo = !childOne,
-            pos = pos + 1
-        )
-    }
 
     @Query("SELECT COUNT(*) FROM messages")
     abstract fun getMessageCount(): Single<Long>
@@ -259,10 +211,6 @@ abstract class MerkleDao {
         """
     )
     abstract fun getNextHub(root: Long?): MerkleBundle?
-
-    @Query("SELECT COUNT(*) FROM bundles WHERE hash = :hash")
-    abstract fun getByHash(hash: ByteArray): Single<Int>
-
 
     class RemoteItem(
         val item: ByteArray?,
@@ -434,10 +382,6 @@ abstract class MerkleDao {
                 exclude = Flowable.empty()
             )
         val exclude = mutableListOf<ByteArray>()
-        //out.onNext(root)
-//        val rs = PublishProcessor.create<RemoteItem>()
-//        val p = remote.map { v -> RemoteItem(v) }.publish()
-//        p.subscribe(rs)
 
         val remoteComplete = CompletableSubject.create()
         val rs = QueueSubject<RemoteItem>()
@@ -490,116 +434,6 @@ abstract class MerkleDao {
         )
     }
 
-    @OptIn(ExperimentalStdlibApi::class)
-    private fun getHubs(
-        permaRoot: MerkleBundle?,
-        root: MerkleBundle?,
-        hubs: FlowableEmitter<MerkleElement>,
-        remote: QueueSubject<RemoteItem>,
-        exclude: MutableList<ByteArray>,
-        nextOurs: MutableSet<String>,
-        count: AtomicInt = AtomicInt(0),
-        scheduler: Scheduler,
-        emit: (MerkleElement) -> Unit,
-        target: Int? = null
-    ) {
-        val c = count.getAndIncrement()
-        if (root?.hash == null || permaRoot?.hash == null || (target != null && c >= target))
-            return
-        emit(MerkleElement(bundle = root))
-
-        val item = remote.poll()
-
-        if (item?.item != null)
-            exclude.add(item.item)
-
-        val hash = root.hash!!
-        //val childOneHub = if (root.childOne != null ) getBundle(root.childOne!!) else null
-        //val childTwoHub = if (root.childTwo != null) getBundle(root.childTwo!!) else null
-        log.v("comparing hash ${item?.item?.toHexString()}, ${hash.toHexString()}")
-        val childOneHub = getNextHub(root.childOne)
-        val childTwoHub = getNextHub(root.childTwo)
-        if (
-            (item?.item != null && item.item.contentEquals(hash)) ||
-            nextOurs.contains(item?.item?.toHexString()) ||
-            nextOurs.contains(hash.toHexString())
-        ) {
-            log.w("MATCH! on ${hash.toHexString()}")
-            return
-        }
-
-
-
-        if (item?.item != null) {
-            nextOurs.add(item.item.toHexString())
-        }
-
-        if (childOneHub != null) {
-            //    log.v("getHubs: ${root.id} ${childOneHub.hash?.toHexString()}")
-            getHubs(
-                permaRoot,
-                childOneHub,
-                hubs,
-                remote,
-                exclude,
-                nextOurs,
-                count,
-                scheduler,
-                emit,
-                target
-            )
-        }
-
-        if (childTwoHub != null) {
-            //  log.v("getHubs: ${root.id} ${childTwoHub.hash?.toHexString()}")
-            getHubs(
-                permaRoot,
-                childTwoHub,
-                hubs,
-                remote,
-                exclude,
-                nextOurs,
-                count,
-                scheduler,
-                emit,
-                target
-            )
-        }
-
-
-    }
-
-//    private fun getEndHash(root: MerkleBundle, skip: Set<String>): ByteArray? {
-//        val childOneHub = getNextHub(root.childOne)
-//        val childTwoHub = getNextHub(root.childTwo)
-//        var end = root.hash
-//        if (childOneHub != null && !skip.contains(childOneHub.hash?.toHexString())) {
-//            val h = getEndHash(childOneHub, skip)
-//            if (h != null)
-//                end = h
-//        }
-//
-//        if (childTwoHub != null && !skip.contains(childTwoHub.hash?.toHexString())) {
-//            val h = getEndHash(childTwoHub, skip)
-//            if (h != null)
-//                end = h
-//        }
-//
-//        return end
-//    }
-
-
-    @Query(
-        """
-        WITH RECURSIVE
-       parent(ids, pos) AS (
-            SELECT id, 0 FROM bundles WHERE id = :id
-            UNION ALL
-            SELECT id, pos + 1 FROM bundles, parent WHERE parent.ids = bundles.childTwo OR parent.ids = bundles.childOne
-       ) SELECT ids FROM parent ORDER BY pos ASC LIMIT :limit
-    """
-    )
-    abstract fun getAncestors(id: Long, limit: Int = 500): Single<List<Long>>
 
     @Query("SELECT * FROM bundles WHERE id = (SELECT childOne from bundles WHERE id = :id)")
     abstract fun getChildOne(id: Long): MerkleBundle?
@@ -660,9 +494,6 @@ abstract class MerkleDao {
         val children = bundles.sumOf { v -> v.children }
         updateBundleHash(hash, root, bundles.size + children)
     }
-
-    @Delete
-    abstract fun deleteBundle(bundle: MerkleBundle)
 
     @Query("DELETE FROM bundles WHERE id = :bundle")
     abstract fun deleteBundle(bundle: Long): Int
@@ -779,22 +610,6 @@ abstract class MerkleDao {
                 }.subscribeOn(scheduler)
             }
     }
-
-//    private fun rehash(dirty: Long): Completable {
-//        return getBundlesForBundle(dirty)
-//            .flatMapObservable { v -> Observable.fromIterable(v) }
-//            .map { v -> v.hash!! }
-//            .mergeWith(
-//                getMessagesForBundle(dirty)
-//                    .flatMapObservable { v -> Observable.fromIterable(v) }
-//                    .map { v -> v.fileGlobalHash })
-//            .toList()
-//            .flatMapCompletable { hashes ->
-//                val hash = LibsodiumInterface.merkleHash(hashes)
-//                updateBundleHash(hash, dirty)
-//            }.andThen(getAncestors(dirty))
-//            .flatMapObservable { ancestors -> Observable.fromIterable(ancestors) }
-//
 
 
     @Transaction

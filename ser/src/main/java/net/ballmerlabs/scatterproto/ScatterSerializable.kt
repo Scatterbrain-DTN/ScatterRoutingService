@@ -1,6 +1,5 @@
 package net.ballmerlabs.scatterproto
 import com.github.davidmoten.rx2.Bytes
-import com.google.protobuf.ByteString
 import com.google.protobuf.GeneratedMessage
 import com.google.protobuf.MessageLite
 import io.reactivex.Completable
@@ -22,7 +21,6 @@ import java.nio.ByteOrder
 import java.util.UUID
 import java.util.zip.CRC32
 
-private const val MASK = 0xFFFFFFFFL
 fun bytes2long(payload: ByteArray): Long {
     val buffer = ByteBuffer.wrap(payload)
     buffer.order(ByteOrder.BIG_ENDIAN)
@@ -93,7 +91,6 @@ fun UUID.toProto(): Uuid.ProtoUuid {
  * base class for all protobuf messages
  * @property luid local identifier for sender
  * @property bytes serialized byte array of this packet, including CRC and size-prefix
- * @property byteString protobuf ByteString version of bytes
  * @property type type of this packet, must be overriden with correct type
  */
 abstract class ScatterSerializable<T : MessageLite>(
@@ -143,9 +140,6 @@ abstract class ScatterSerializable<T : MessageLite>(
             buf.put(bytes)
             return buf.array()
         }
-
-    val byteString: ByteString
-        get() = ByteString.copyFrom(bytes)
 
     private fun writeToStreamBlocking(outputStream: OutputStream) {
         val stream = CRCOutputStream(outputStream)

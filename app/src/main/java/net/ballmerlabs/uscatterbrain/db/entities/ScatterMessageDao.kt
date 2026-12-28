@@ -26,9 +26,6 @@ abstract class ScatterMessageDao {
     @get:Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash")
     abstract val all: Single<List<DbMessage>>
 
-    @get:Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash")
-    abstract val messagesWithFiles: Single<List<DbMessage>>
-
     @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE messageID IN (:ids)")
     abstract fun getByID(vararg ids: Long): Single<DbMessage>
@@ -38,16 +35,6 @@ abstract class ScatterMessageDao {
     abstract fun getByUUID(uuids: UUID): Single<DbMessage>
 
     @Transaction
-    @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE (application = :application) AND (receiveDate BETWEEN :start AND :end) LIMIT :limit")
-    abstract fun getByReceiveDate(
-        application: String,
-        start: Long,
-        end: Long,
-        limit: Int = -1,
-    ): Single<List<DbMessage>>
-
-
-    @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE (application = :application) AND (receiveDate BETWEEN :start AND :end) ORDER BY receiveDate DESC LIMIT :limit")
     abstract fun getByReceiveDateChrono(
         application: String,
@@ -55,10 +42,6 @@ abstract class ScatterMessageDao {
         end: Long,
         limit: Int = -1,
     ): Single<List<DbMessage>>
-
-    @Transaction
-    @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE (receiveDate BETWEEN :start AND :end) LIMIT :limit")
-    abstract fun getByReceiveDate(start: Long, end: Long, limit: Int = -1): Single<List<DbMessage>>
 
     @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE (receiveDate BETWEEN :start AND :end) ORDER BY shareCount DESC LIMIT :limit")
@@ -90,22 +73,11 @@ abstract class ScatterMessageDao {
     abstract fun getByFilePath(vararg filePaths: String): Single<List<DbMessage>>
 
     @Transaction
-    @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash where application IN (:application)")
-    abstract fun getByApplication(application: String): Single<List<DbMessage>>
-
-    @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash where application IN (:application) ORDER BY receiveDate DESC LIMIT :limit")
     abstract fun getByApplicationChrono(
         application: String,
         limit: Int = -1,
     ): Single<List<DbMessage>>
-
-    @get:Query("SELECT filepath FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash")
-    abstract val allFiles: Single<List<String>>
-
-    @Transaction
-    @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE messageID = (SELECT message FROM identityid WHERE uuid = :ids)")
-    abstract fun getByIdentity(ids: UUID): Single<List<DbMessage>>
 
     @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash ORDER BY RANDOM() LIMIT :count")
@@ -156,9 +128,6 @@ abstract class ScatterMessageDao {
 
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract fun insertMessagesEntity(messages: List<HashlessScatterMessage>): Single<List<Long>>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun insertMessagesEntity(message: HashlessScatterMessage): Single<Long>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -182,43 +151,6 @@ abstract class ScatterMessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun insertMetricsIgnore(metrics: Metrics): Completable
 
-//    @Query("SELECT * FROM bundles WHERE  IS NULL LIMIT 1")
-//    abstract fun getDefaultMerkleRoot(): Maybe<MerkleBundle>
-
-
-//    fun insertMerkleBundleUnderRoot(root: MerkleBundle, node: MerkleBundle): Maybe<Long> {
-//        return getChildCountForBundle(root.hash).flatMapMaybe { c->
-//            if (c < MERKLE_WIDTH) {
-//                node.parent = root.hash
-//                insertBundleEntity(node).map { v -> v[0] }.toMaybe()
-//            } else {
-//                getBundlesForBundle(root.hash)
-//                    .flatMapMaybe { v ->
-//                        Observable.fromIterable(v)
-//                            .flatMapMaybe { bundle ->
-//                                insertMerkleBundleUnderRoot(bundle, node)
-//                            }.firstElement()
-//                    }
-//            }
-//        }
-//    }
-
-    @Transaction
-    @Insert
-    fun updateMetrics(application: String, messages: Long = 0, signed: Long = 0): Maybe<Metrics> {
-        return insertMetricsIgnore(
-            Metrics(
-                application = application,
-                messages = messages,
-                signed = signed
-            )
-        ).andThen(getMetricsByApplication(application)).flatMap { m ->
-            m.messages += messages
-            m.signed += signed
-            m.lastSeen = Date().time
-            insertMetrics(m).toSingleDefault(m).toMaybe()
-        }
-    }
 
     @Transaction
     @Insert
@@ -276,12 +208,6 @@ abstract class ScatterMessageDao {
 
     @Query("DELETE FROM globalhash WHERE filepath = :path")
     abstract fun deleteByPath(path: String): Int
-
-    @Query("SELECT COUNT(*) FROM messages")
-    abstract fun messageCount(): Int
-
-    @Query("SELECT COUNT(*) FROM globalhash WHERE filepath = :path")
-    abstract fun messageCount(path: String): Int
 
     @Query("SELECT COUNT(*) FROM globalhash WHERE filepath = :path")
     abstract fun messageCountSingle(path: String): Single<Int>

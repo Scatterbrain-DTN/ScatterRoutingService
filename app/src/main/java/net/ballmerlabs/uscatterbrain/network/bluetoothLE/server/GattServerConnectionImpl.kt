@@ -9,10 +9,7 @@ import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.util.Pair
-import com.jakewharton.rxrelay2.BehaviorRelay
-import com.jakewharton.rxrelay2.PublishRelay
 import com.polidea.rxandroidble2.RxBleClient
-import com.polidea.rxandroidble2.RxBleConnection.RxBleConnectionState
 import com.polidea.rxandroidble2.RxBleDevice
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
@@ -25,9 +22,7 @@ import io.reactivex.functions.Function
 import io.reactivex.subjects.BehaviorSubject
 import net.ballmerlabs.uscatterbrain.GattServerConnectionScope
 import net.ballmerlabs.uscatterbrain.RoutingServiceComponent
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.CachedLeServerConnection
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.GattServerConnection.Companion.CLIENT_CONFIG
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.GattServerConnection.LongWriteClosableOutput
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.GattServerConnection.Output
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.operations.ServerConnectionOperationQueue
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.ServerResponseTransaction
@@ -47,7 +42,6 @@ class GattServerConnectionImpl @Inject constructor(
     private val client: RxBleClient,
     private val serverTransactionFactory: ServerTransactionFactory,
     private val firebaseWrapper: FirebaseWrapper,
-    private val cachedConnection: Provider<CachedLeServerConnection>,
     private val gattServer: Provider<BluetoothGattServer>,
     private val operationQueue: Provider<ServerConnectionOperationQueue>,
     private val operationProvider: Provider<ServerOperationsProvider>,
@@ -57,26 +51,14 @@ class GattServerConnectionImpl @Inject constructor(
     private val compositeDisposable = CompositeDisposable()
     private val currentMtu = ConcurrentHashMap<String, Int>()
     private val addingService = BehaviorSubject.create<Boolean>()
-    private val mtuChangedCallback = ConcurrentHashMap<String, (Int) -> Unit>()
-    private var onDisconnect: (device: RxBleDevice) -> Unit = {}
 
     private val deviceOnDisconnect = mutableMapOf<String, () -> Unit>()
-
-    private val characteristicMultiIndex =
-        MultiIndex<Int, BluetoothGattCharacteristic, LongWriteClosableOutput<ByteArray>>()
-    private val descriptorMultiIndex =
-        MultiIndex<Int, BluetoothGattDescriptor, LongWriteClosableOutput<ByteArray>>()
 
     private val errorMapper: Function<Throwable, Observable<*>> =
         Function { bleGattException -> Observable.error<Any>(bleGattException) }
 
     private val events = Output<ServerResponseTransaction>()
-    private val connectionStatePublishRelay =
-        BehaviorRelay.create<Pair<RxBleDevice, RxBleConnectionState>>()
     private val notificationPublishRelay = Output<Pair<String, Int>>()
-    private val changedMtuOutput = Output<Pair<String, Int>>()
-
-    private val phyUpdateRelay = PublishRelay.create<Pair<Int, Int>>()
 
     override fun server(): BluetoothGattServer {
         return gattServer.get()
@@ -112,15 +94,8 @@ class GattServerConnectionImpl @Inject constructor(
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             super.onConnectionStateChange(device, status, newState)
             val rxdevice = client.getBleDevice(device.address)
-            connectionStatePublishRelay.accept(
-                Pair(
-                    rxdevice, mapConnectionStateToRxBleConnectionStatus(newState)
-                )
-            )
             try {
                 if (newState == BluetoothProfile.STATE_DISCONNECTED || newState == BluetoothProfile.STATE_DISCONNECTING) {
-                    onDisconnect(rxdevice)
-                    mtuChangedCallback.remove(device.address)
                     deviceOnDisconnect[rxdevice.macAddress]?.invoke()
                     deviceOnDisconnect.remove(rxdevice.macAddress)
                     deviceOnDisconnect.remove(rxdevice.macAddress)
@@ -311,11 +286,6 @@ class GattServerConnectionImpl @Inject constructor(
             try {
                 gattServer.get()
                     .sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, ByteArray(0))
-                if (execute) {
-                    closeLongWriteCharacteristicOutput(requestId)
-                    resetCharacteristicMap()
-                    resetDescriptorMap()
-                }
             } catch (exc: SecurityException) {
                 events.errorRelay.accept(exc)
             }
@@ -335,20 +305,11 @@ class GattServerConnectionImpl @Inject constructor(
             super.onMtuChanged(device, mtu)
             Log.e("mtu changed: $mtu")
             forceMtu(device.address, mtu)
-            val cb = mtuChangedCallback[device.address]
-            if (cb != null) {
-                cb(mtu)
-            }
-
-            if (changedMtuOutput.valueRelay.hasObservers()) {
-                changedMtuOutput.valueRelay.accept(Pair(device.address, mtu))
-            }
         }
 
         override fun onPhyUpdate(device: BluetoothDevice, txPhy: Int, rxPhy: Int, status: Int) {
             super.onPhyUpdate(device, txPhy, rxPhy, status)
             Log.e("onPhyUpdate $txPhy $rxPhy $status")
-            phyUpdateRelay.accept(Pair(txPhy, rxPhy))
         }
 
         override fun onPhyRead(device: BluetoothDevice, txPhy: Int, rxPhy: Int, status: Int) {
@@ -357,41 +318,7 @@ class GattServerConnectionImpl @Inject constructor(
         }
     }
 
-    fun mapConnectionStateToRxBleConnectionStatus(newState: Int): RxBleConnectionState {
-        return when (newState) {
-            BluetoothProfile.STATE_CONNECTING -> RxBleConnectionState.CONNECTING
-            BluetoothProfile.STATE_CONNECTED -> RxBleConnectionState.CONNECTED
-            BluetoothProfile.STATE_DISCONNECTING -> RxBleConnectionState.DISCONNECTING
-            else -> RxBleConnectionState.DISCONNECTED
-        }
-    }
-
-
-    override fun setOnMtuChanged(device: BluetoothDevice, callback: (Int) -> Unit) {
-        mtuChangedCallback[device.address] = callback
-    }
-
-
-    /**
-     * @return Observable that emits RxBleConnectionState that matches BluetoothGatt's state.
-     * Does NOT emit errors even if status != GATT_SUCCESS.
-     */
-    override fun getOnConnectionStateChange(): Observable<Pair<RxBleDevice, RxBleConnectionState>> {
-        return connectionStatePublishRelay
-    }
-
-
-    override fun awaitPhyUpdate(): Observable<Pair<Int, Int>> {
-        return phyUpdateRelay
-    }
-
-
     override fun initializeServer(config: ServerConfig): Completable {
-        for (phy in config.getPhySet()) {
-            when (phy) {
-                ServerConfig.BluetoothPhy.PHY_LE_1M, ServerConfig.BluetoothPhy.PHY_LE_2M, ServerConfig.BluetoothPhy.PHY_LE_CODED -> {}
-            }
-        }
         return Observable.fromIterable(config.getServices().values)
             .concatMapCompletable { service ->
                 registerService(service).andThen(addingService.takeUntil { v -> !v }
@@ -401,36 +328,6 @@ class GattServerConnectionImpl @Inject constructor(
 
     fun getNotificationPublishRelay(): Output<Pair<String, Int>> {
         return notificationPublishRelay
-    }
-
-    override fun observeOnMtuChanged(device: BluetoothDevice): Observable<Int> {
-        return withDisconnectionHandling(changedMtuOutput)
-            .filter { v -> device.address == v.first }
-            .map { v -> v.second }
-    }
-
-    fun closeLongWriteCharacteristicOutput(requestid: Int): Single<ByteArray> {
-        return Single.just(requestid)
-            .flatMap { integer ->
-                val output = characteristicMultiIndex[integer]
-                if (output != null) {
-                    characteristicMultiIndex.remove(integer)
-                    output.out
-                }
-                Single.never()
-            }
-    }
-
-    fun closeLongWriteDescriptorOutput(requestid: Int): Single<ByteArray> {
-        return Single.just(requestid)
-            .flatMap { integer ->
-                val output = descriptorMultiIndex[integer]
-                if (output != null) {
-                    characteristicMultiIndex.remove(integer)
-                    output.out
-                }
-                Single.never()
-            }
     }
 
     override fun getMtu(address: String): Int {
@@ -443,14 +340,6 @@ class GattServerConnectionImpl @Inject constructor(
 
     override fun clearMtu() {
         currentMtu.clear()
-    }
-
-    fun resetDescriptorMap() {
-        descriptorMultiIndex.clear()
-    }
-
-    fun resetCharacteristicMap() {
-        characteristicMultiIndex.clear()
     }
 
     override fun setupIndication(
@@ -492,17 +381,6 @@ class GattServerConnectionImpl @Inject constructor(
                     .ignoreElements()
             }
         }.flatMapCompletable { completable -> completable }
-    }
-
-    override fun setupNotifications(
-        ch: UUID,
-        notifications: Flowable<ByteArray>,
-        device: RxBleDevice
-    ): Completable {
-        return Single.fromCallable {
-            val characteristic = serverState.getCharacteristic(ch)
-            setupNotifications(characteristic, notifications, false, device)
-        }.flatMapCompletable { completable -> completable.ignoreElements() }
     }
 
     override fun setupNotifications(
@@ -562,18 +440,6 @@ class GattServerConnectionImpl @Inject constructor(
         )
     }
 
-    override fun observeDisconnect(): Observable<RxBleDevice> {
-        return connectionStatePublishRelay
-            .filter { pair -> pair.second == RxBleConnectionState.DISCONNECTED }
-            .map { pair -> pair.first }
-    }
-
-    override fun observeConnect(): Observable<RxBleDevice> {
-        return connectionStatePublishRelay
-            .filter { pair -> pair.second == RxBleConnectionState.CONNECTED }
-            .map { pair -> pair.first }
-    }
-
     override fun forceMtu(address: String, mtu: Int) {
         currentMtu.compute(address) { _, m ->
             if (m == null)
@@ -597,38 +463,8 @@ class GattServerConnectionImpl @Inject constructor(
             .delay(0, TimeUnit.SECONDS, callbackScheduler)
     }
 
-    override fun disconnect(device: RxBleDevice): Completable {
-        return operationQueue.get()
-            .queue(
-                operationProvider.get()
-                    .provideDisconnectOperation(device.bluetoothDevice)
-            )
-            .ignoreElements()
-    }
-
-    override fun setOnDisconnect(func: (device: RxBleDevice) -> Unit) {
-        onDisconnect = func
-    }
-
     override fun setOnDisconnect(device: String, func: () -> Unit) {
         deviceOnDisconnect[device] = func
-    }
-
-    override fun blindAck(
-        requestID: Int,
-        status: Int,
-        value: ByteArray,
-        device: RxBleDevice
-    ): Observable<Boolean> {
-        return operationQueue.get().queue(
-            operationProvider.get().provideSendResponseOperation(
-                device.bluetoothDevice,
-                requestID,
-                status,
-                value
-            )
-        ).map { true }
-            .onErrorReturnItem(false)
     }
 
     override fun dispose() {

@@ -1,6 +1,5 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE
 
-import android.app.PendingIntent
 import com.goterl.lazysodium.interfaces.GenericHash
 import io.reactivex.Completable
 import net.ballmerlabs.uscatterbrain.network.LibsodiumInterface
@@ -45,16 +44,9 @@ interface Advertiser {
 
     fun forget(luid: UUID)
 
-    /**
-     * If the current luid has been around for LUID_RANDOMIZE_DELAY, randomize it
-     * @return true if luid was randomized
-     */
-    fun randomizeLuidIfOld(): Boolean
-
     fun randomizeLuidAndRemove()
 
     fun setRandomizeTimer(minutes: Int)
-    fun getAlarmIntent(): PendingIntent
     companion object {
         val LUID_DATA = UUID.fromString("0000FC87-0000-1000-8000-00805F9B34FB")
         val MERKLE_DATA = UUID.fromString("5878403B-C8AB-4F00-9E23-5DFDF35C3FC5")

@@ -64,9 +64,6 @@ interface MeshtasticSessionSubcomponent {
 
 
     fun state(): MeshtasticSessionState
-
-
-    fun creationDate(): Date
 }
 
 interface MeshtasticSessionFinalizer {

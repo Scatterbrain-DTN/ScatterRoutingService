@@ -5,7 +5,6 @@ import com.polidea.rxandroidble2.NotificationSetupMode
 import com.polidea.rxandroidble2.RxBleConnection
 import com.polidea.rxandroidble2.RxBleDevice
 import io.reactivex.Completable
-import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
@@ -33,8 +32,6 @@ import net.ballmerlabs.uscatterbrain.network.proto.ElectLeaderPacket
 import net.ballmerlabs.uscatterbrain.network.proto.ElectLeaderPacketParser
 import net.ballmerlabs.uscatterbrain.network.proto.IdentityPacket
 import net.ballmerlabs.uscatterbrain.network.proto.IdentityPacketParser
-import net.ballmerlabs.uscatterbrain.network.proto.LuidPacket
-import net.ballmerlabs.uscatterbrain.network.proto.LuidPacketParser
 import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacket
 import net.ballmerlabs.uscatterbrain.network.proto.UpgradePacketParser
 import net.ballmerlabs.uscatterbrain.util.scatterLog
@@ -187,10 +184,6 @@ open class CachedLEConnectionImpl @Inject constructor(
             }
     }
 
-    private fun <T> connectionError(): Maybe<T> {
-        return errorSubject.firstOrError().flatMapMaybe { v -> Maybe.error(v) }
-    }
-
     /**
      * select a free channel and read protobuf data from it.
      * use characteristic reads for timing to tell the server we are ready
@@ -266,14 +259,6 @@ open class CachedLEConnectionImpl @Inject constructor(
      */
     override fun readIdentityPacket(): Single<IdentityPacket> {
         return cachedNotification(IdentityPacketParser.parser)
-    }
-
-    /**
-     * reads a single luid packet
-     * @return single emitting luid packet
-     */
-    override fun readLuid(): Single<LuidPacket> {
-        return cachedNotification(LuidPacketParser.parser)
     }
 
     /**

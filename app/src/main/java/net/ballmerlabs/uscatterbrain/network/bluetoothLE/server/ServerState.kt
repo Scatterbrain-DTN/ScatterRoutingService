@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE.server
 
 import android.bluetooth.BluetoothGattCharacteristic
-import android.bluetooth.BluetoothGattDescriptor
 import java.util.UUID
 
 enum class NotificationStatus {
@@ -9,9 +8,7 @@ enum class NotificationStatus {
 }
 
 interface ServerState {
-    fun getDescriptor(characteristic: UUID, uuid: UUID): BluetoothGattDescriptor
     fun getNotificationValue(uuid: UUID): ByteArray
-    fun getNotificationStatus(characteristic: UUID): NotificationStatus
     fun setNotifications(characteristic: UUID, value: ByteArray)
     fun getIndications(uuid: UUID): Boolean
     fun getNotifications(uuid: UUID): Boolean

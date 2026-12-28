@@ -147,7 +147,6 @@ class LeDeviceSession(
     }
 
     companion object {
-        const val INITIAL_STAGE = TransactionResult.STAGE_LUID
     }
 
 }

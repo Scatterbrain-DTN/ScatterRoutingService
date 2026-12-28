@@ -19,10 +19,6 @@ class MockRouterPreferences: RouterPreferences {
         return Maybe.just(data[key] as? Boolean?: def)
     }
 
-    override fun getFloat(key: String, def: Float?): Maybe<Float> {
-        return Maybe.just(data[key] as? Float?: def)
-    }
-
     override fun getLong(key: String, def: Long?): Maybe<Long> {
         return Maybe.just(data[key] as? Long?: def)
     }
@@ -43,9 +39,6 @@ class MockRouterPreferences: RouterPreferences {
     override fun getStringSet(key: String, def: Set<String?>?): Maybe<Set<String?>> {
         return Maybe.just(getStringSet(key)?: def)
     }
-
-    override val all: Maybe<Map<Preferences.Key<*>, Any>>
-        get() = Maybe.just(HashMap())
 
     override fun <T> contains(key: Preferences.Key<T>): Boolean {
         return data.containsKey(key.name)

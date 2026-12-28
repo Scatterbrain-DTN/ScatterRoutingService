@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.network.wifidirect
 
 import android.content.Context
-import android.net.wifi.p2p.WifiP2pDeviceList
 import com.google.protobuf.ByteString
 import io.reactivex.Completable
 import io.reactivex.Flowable
@@ -115,12 +114,6 @@ class GroupHandle @Inject constructor(
                     )
             }.doOnComplete { LOG.w("routingMetadata Complete") }
     }
-
-//    //transfer declare hashes packet as UKE
-//    private fun declareHashesUke(socket: Socket): Single<DeclareHashesPacket> {
-//        LOG.v("declareHashesUke")
-//        return declareHashesSeme(socket)
-//    }
 
     private fun getIncomingMerkleHashes(socket: Socket): Flowable<DeclareHashesPacket> {
         return ScatterSerializable.parseWrapperFromCRC(
@@ -634,18 +627,6 @@ class GroupHandle @Inject constructor(
                         .toSingleDefault(p)
                 }
         }.doOnSuccess { LOG.e("sendConnectedIps complete") }
-    }
-
-    private fun isNoPeers(v: WifiP2pDeviceList): Boolean {
-        LOG.v("createGroup sees peerlist at ${v.deviceList.size} ${connectedAddressSet.size}")
-        for (peer in connectedAddressSet) {
-            if (!v.deviceList.map { v -> v.deviceAddress }
-                    .contains(peer.key.address.toString())) {
-                LOG.e("peer disconnected, removing")
-                connectedAddressSet.remove(peer.key)
-            }
-        }
-        return v.deviceList.isEmpty() && connectedAddressSet.isEmpty()
     }
 
     @Synchronized

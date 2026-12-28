@@ -15,7 +15,6 @@ import javax.inject.Singleton
 class GattServerImpl @Inject constructor(
         private val connectionBuilder: Provider<GattServerConnectionSubcomponent.Builder>,
         @Named(RoutingServiceComponent.NamedSchedulers.TIMEOUT) private val timeoutScheduler: Scheduler,
-        @Named(RoutingServiceComponent.NamedSchedulers.MAIN_THREAD) private val serverScheduler: Scheduler,
 ): GattServer {
     override fun openServer(config: ServerConfig): Single<GattServerConnectionSubcomponent> {
         return Single.fromCallable {

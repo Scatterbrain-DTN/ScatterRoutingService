@@ -13,7 +13,6 @@ import net.ballmerlabs.scatterbrainsdk.MeshtasticConnectionConfig
 import net.ballmerlabs.scatterbrainsdk.MeshtasticMode
 import net.ballmerlabs.scatterbrainsdk.internal.RouterData
 import net.ballmerlabs.uscatterbrain.scheduler.ScatterbrainScheduler
-import net.ballmerlabs.uscatterbrain.util.FirebaseWrapper
 import net.ballmerlabs.uscatterbrain.util.retryDelay
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import org.meshtastic.sdk.ConnectionState
@@ -27,7 +26,6 @@ import javax.inject.Singleton
 
 @Singleton
 class MeshtasticConnectionProviderImpl @Inject constructor(
-    val firebaseCrashlytics: FirebaseWrapper,
     val scheduler: Provider<ScatterbrainScheduler>,
     val builder: MeshtasticConnectionSubcomponent.Builder
 ) : MeshtasticConnectionProvider {
@@ -70,9 +68,6 @@ class MeshtasticConnectionProviderImpl @Inject constructor(
                 Observable.just(module)
                     .flatMapSingle { v ->
                         v.module().connect()
-//                    .doOnComplete {
-//                        updateConnected(config)
-//                    }
                             .retryDelay(5, 5)
                             .andThen(
                                 Single.just(v)

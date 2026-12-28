@@ -29,14 +29,6 @@ import javax.inject.Provider
 @DesktopApiScope
 interface FakeDesktopApiSubcomponent: DesktopApiSubcomponent {
 
-    object NamedPrefs {
-        const val ENCRYPTED_PREFS = "encrypted-prefs"
-    }
-
-    object NamedStrings {
-        const val SERVICE_NAME = "service-name"
-    }
-
     @Subcomponent.Builder
     interface Builder: DesktopApiSubcomponent.Builder {
 

@@ -24,11 +24,6 @@ interface BluetoothLEModule {
     ): Maybe<HandshakeResult>
 
     /**
-     * Returns true if there is an ongoing transaction
-     */
-    fun isBusy(): Boolean
-
-    /**
      * Disposes of and shuts down the current transaction, even
      * if it hasn't completed yet
      */

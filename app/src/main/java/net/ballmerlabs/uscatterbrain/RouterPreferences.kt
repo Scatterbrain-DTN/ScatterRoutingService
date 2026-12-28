@@ -25,15 +25,6 @@ fun isPassive(context: Context): Boolean {
 
 }
 
-fun setActiveBlocking(context: Context) {
-    runBlocking { setActive(context) }
-}
-
-fun setPassiveBlocking(context: Context) {
-    runBlocking { setPassive(context) }
-}
-
-
 suspend fun setActive(context: Context) {
     val key = stringPreferencesKey(context.getString(R.string.pref_powersave))
     val active = context.getString(R.string.powersave_active)
@@ -53,13 +44,11 @@ suspend fun setPassive(context: Context) {
  */
 interface RouterPreferences {
     fun getBoolean(key: String, def: Boolean?): Maybe<Boolean>
-    fun getFloat(key: String, def: Float?): Maybe<Float>
     fun getLong(key: String, def: Long?): Maybe<Long>
     fun getInt(key: String, def: Int?): Maybe<Int>
     fun getString(key: String, def: String?): Maybe<String>
     fun getStringSet(key: String, def: Set<String?>?): Maybe<Set<String?>>
     fun edit(func: suspend (MutablePreferences) -> Unit): Completable
-    val all: Maybe<Map<Preferences.Key<*>, Any>>
     operator fun <T> contains(key: Preferences.Key<T>): Boolean
 
     companion object {

@@ -13,7 +13,6 @@ import net.ballmerlabs.uscatterbrain.util.scatterLog
 import scatterbrain.Merkle.DeclareHashesMode
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * dagger2 interface for WifiDirectRadioModule
@@ -69,24 +68,10 @@ interface WifiDirectRadioModule {
     fun bootstrapSeme(req: WifiDirectBootstrapRequest, remote: UUID, mode: DeclareHashesMode)
 
     /**
-     * Waits until no peers are connecte via wifi for the specified timeout, then removes the current
-     * wifi direct connection.
-     *
-     * @param timeout time to wait before giving up
-     * @param timeUnit time unit for timeout parameter
-     *
-     * @return completable completing when group is removed
-     */
-    fun safeShutdownGroup(timeout: Long, timeUnit: TimeUnit): Completable
-
-
-    /**
      * Create a wifi direct group and start a server for handling requests from remore peers.
      * This group will remain active until all peers move out of range or removeCurrentGroup is called
      */
     fun createGroup(band: Int, remoteLuid: UUID, selfLuid: UUID, mode: DeclareHashesMode): Single<WifiGroupSubcomponent>
-
-    fun isCreatedGroup(): Boolean
 
     /**
      * Removes an existing wifi direct group if it exists

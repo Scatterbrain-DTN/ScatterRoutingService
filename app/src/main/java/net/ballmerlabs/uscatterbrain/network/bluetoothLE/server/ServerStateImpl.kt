@@ -12,10 +12,6 @@ import javax.inject.Inject
 class ServerStateImpl @Inject constructor(): ServerState {
     private val notificationState = ConcurrentHashMap<UUID, NotificationStatus>()
     private val characteristicMap = ConcurrentHashMap<UUID, BluetoothGattCharacteristic>()
-    override fun getDescriptor(characteristic: UUID, uuid: UUID): BluetoothGattDescriptor {
-        val ch = characteristicMap[characteristic]!!
-        return ch.getDescriptor(uuid)
-    }
 
     override fun getNotificationValue(uuid: UUID): ByteArray {
         val status = notificationState[uuid]
@@ -28,10 +24,6 @@ class ServerStateImpl @Inject constructor(): ServerState {
         } else {
             BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
         }
-    }
-
-    override fun getNotificationStatus(characteristic: UUID): NotificationStatus {
-        return notificationState[characteristic]!!
     }
 
     override fun setNotifications(characteristic: UUID, value: ByteArray) {

@@ -5,7 +5,6 @@ import net.ballmerlabs.scatterproto.ScatterSerializable
 import net.ballmerlabs.scatterproto.toProto
 import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
 import net.ballmerlabs.uscatterbrain.network.desktop.DesktopApiIdentity
-import net.ballmerlabs.uscatterbrain.network.desktop.DesktopMessage
 import net.ballmerlabs.uscatterbrain.util.hashAsUUID
 import scatterbrain.Scatterbrain
 import scatterbrain.Desktop.SbEvent
@@ -30,30 +29,6 @@ class DesktopEvent(
 
 
     companion object {
-        fun fromMessages(
-            messages: List<DesktopMessage>
-        ) : DesktopEvent {
-            return DesktopEvent(SbEvent.newBuilder()
-                        .setNewMessage(NewMessage.newBuilder()
-                            .addAllMessages(messages.map { v ->
-                                NoBodyMessage.newBuilder()
-                                    .setFromFingerprint(v.packet.fromFingerprint)
-                                    .setToFingerprint(v.packet.toFingerprint)
-                                    .setApplication(v.packet.application)
-                                    .setExtension(v.packet.extension)
-                                    .setMime(v.packet.mime)
-                                    .setSendDate(v.packet.sendDate)
-                                    .setReceiveDate(v.packet.receiveDate)
-                                    .setIsFile(v.packet.isFile)
-                                    .setId(v.packet.id)
-                                    .setFileName(v.packet.fileName)
-                                    .build()
-                            })
-                        ).build())
-
-        }
-
-
         fun fromDbMessages(
             messages: List<DbMessage>
         ) : DesktopEvent {

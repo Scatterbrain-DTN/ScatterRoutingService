@@ -5,7 +5,6 @@ import net.ballmerlabs.uscatterbrain.util.FirebaseWrapper
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,7 +17,6 @@ class ServerSocketManagerImpl @Inject constructor(
     private val firebaseWrapper: FirebaseWrapper,
 ) : ServerSocketManager {
     private val LOG by scatterLog()
-    private val serverSocket = AtomicReference<ServerSocket?>(null)
     override fun getServerSocket(): Single<PortSocket> {
         return Single.fromCallable {
             LOG.v("called getServerSocket")
@@ -30,9 +28,5 @@ class ServerSocketManagerImpl @Inject constructor(
                 LOG.e("getServerSocket error $err")
                 firebaseWrapper.recordException(err)
             }
-    }
-
-    override fun randomizePort() {
-        serverSocket.set(ServerSocket(0,32, InetAddress.getByName("0.0.0.0")))
     }
 }

@@ -47,7 +47,6 @@ java {
 dependencies {
     implementation("com.google.protobuf:protobuf-kotlin:$protobuf_version")
     implementation("io.reactivex.rxjava2:rxjava:$rxJavaVersion")
-    implementation("com.google.protobuf:protobuf-kotlin:$protobuf_version")
     implementation(libs.rxjava2.extras)
 }
 

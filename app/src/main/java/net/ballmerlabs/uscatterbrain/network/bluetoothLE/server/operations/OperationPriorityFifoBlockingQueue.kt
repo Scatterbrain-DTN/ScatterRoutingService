@@ -14,10 +14,6 @@ class OperationPriorityFifoBlockingQueue {
         return q.take()
     }
 
-    fun takeNow(): FIFORunnableEntry<*> {
-        return q.poll()
-    }
-
     val isEmpty: Boolean
         get() = q.isEmpty()
 

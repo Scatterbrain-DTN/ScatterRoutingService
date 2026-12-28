@@ -3,15 +3,12 @@ package net.ballmerlabs.uscatterbrain.network.meshtastic.proto
 import com.google.protobuf.ByteString
 import io.reactivex.Flowable
 import net.ballmerlabs.sbproto.SbPacket
-import net.ballmerlabs.uscatterbrain.db.entities.DbMessage
 import net.ballmerlabs.uscatterbrain.network.meshtastic.MESHTASTIC_MAX_LEN
 import net.ballmerlabs.uscatterbrain.network.meshtastic.utils.SeqLike
-import net.ballmerlabs.uscatterbrain.network.proto.BlockSequencePacket
 import net.ballmerlabs.uscatterbrain.network.wifidirect.WifiDirectRadioModule
 import net.ballmerlabs.uscatterbrain.util.scatterLog
 import scatterbrain.Meshtastic.MeshtasticStream
 import scatterbrain.Scatterbrain.MessageType
-import java.util.concurrent.TimeUnit
 
 @SbPacket(messageType = MessageType.MESHTASTIC_STREAM)
 class MeshtasticStreamPacket(
@@ -42,17 +39,6 @@ class MeshtasticStreamPacket(
 
     companion object {
         const val fragsize = MESHTASTIC_MAX_LEN-Int.SIZE_BYTES*3
-        fun fromDbMessage(dbMessage: DbMessage, sequence: Flowable<BlockSequencePacket>): Flowable<MeshtasticStreamPacket> {
-            val stream = WifiDirectRadioModule.BlockDataStream(dbMessage, sequence)
-            return stream.headerPacket.writeToStream(fragsize)
-                .flatMapPublisher { v -> v }
-                .concatWith(stream.sequencePackets.concatMap { packet ->
-                    packet.writeToStream(fragsize).flatMapPublisher { v -> v }
-                })
-                .zipWith(Flowable.interval(0, TimeUnit.SECONDS)) { v, seq ->
-                    MeshtasticStreamPacket(seq.toInt(), v)
-                }
-        }
 
         fun fromStream(stream: WifiDirectRadioModule.BlockDataStream): Flowable<ByteArray> {
             val log by scatterLog()

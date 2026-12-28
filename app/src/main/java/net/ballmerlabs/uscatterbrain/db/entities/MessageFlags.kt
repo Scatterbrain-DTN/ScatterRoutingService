@@ -3,8 +3,6 @@ package net.ballmerlabs.uscatterbrain.db.entities
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
-import com.google.protobuf.ByteString
-import scatterbrain.Transfer
 
 @Entity(
     tableName = "message_flags",
@@ -23,24 +21,6 @@ data class MessageFlags(
     @PrimaryKey(autoGenerate = true)
     val id: Long? = null,
     ) {
-
-    fun toProto(): Transfer.BlockData.MessageFlags {
-        return when(flagKey) {
-            Transfer.MessageFlag.FORWARD_MESHTASTIC_VALUE -> Transfer.BlockData.MessageFlags
-                .newBuilder()
-                .setTag(Transfer.MessageFlag.FORWARD_MESHTASTIC)
-                .apply {
-                    if (flagBytes != null)
-                        setBlob(ByteString.copyFrom(flagBytes))
-                }
-                .build()
-            else -> Transfer.BlockData.MessageFlags
-                .newBuilder()
-                .setTag(Transfer.MessageFlag.forNumber(flagKey))
-                .build()
-        }
-    }
-
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -40,14 +39,6 @@ class RouterPreferencesImpl @Inject constructor(
         }.onErrorComplete()
     }
 
-    override fun getFloat(key: String, def: Float?): Maybe<Float> {
-        val k = floatPreferencesKey(key)
-        return rxMaybe {
-            val flow: Flow<Float?> =  preferences.data.map { pref -> pref[k] ?: def }
-            flow.firstOrNull()
-        }.onErrorComplete()
-    }
-
     override fun getString(key: String, def: String?): Maybe<String> {
         val k = stringPreferencesKey(key)
         return rxMaybe {
@@ -63,10 +54,6 @@ class RouterPreferencesImpl @Inject constructor(
             flow.firstOrNull()?:def
         }
     }
-
-    override val all: Maybe<Map<Preferences.Key<*>, Any>>
-        get() = rxMaybe { preferences.data.map { pref -> pref.asMap() }.firstOrNull() }
-            .onErrorComplete()
 
     override fun getLong(key: String, def: Long?): Maybe<Long> {
         val k = longPreferencesKey(key)

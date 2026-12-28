@@ -77,15 +77,6 @@ data class BlockSequencePacket(
     }
 
     /**
-     * Calculates the hash of this message
-     *
-     * @return hash as ByteString
-     */
-    fun calculateHashByteString(): ByteString {
-        return ByteString.copyFrom(calculateHash())
-    }
-
-    /**
      * Builder class for BlockSequencePacket
      */
     data class Builder(

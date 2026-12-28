@@ -7,7 +7,6 @@ import com.polidea.rxandroidble2.RxBleConnection
 import com.polidea.rxandroidble2.RxBleDevice
 import com.polidea.rxandroidble2.RxBlePhy
 import com.polidea.rxandroidble2.RxBlePhyOption
-import com.polidea.rxandroidble2.Timeout
 import com.polidea.rxandroidble2.exceptions.BleAlreadyConnectedException
 import com.polidea.rxandroidble2.exceptions.BleDisconnectedException
 import com.polidea.rxandroidble2.scan.ScanResult
@@ -58,7 +57,6 @@ class LeStateImpl @Inject constructor(
 ) : LeState {
     private val transactionInProgress: AtomicInteger = AtomicInteger(0)
     private val connectionSubject = BehaviorSubject.create<UUID>()
-    private val disconnectRelay = BehaviorRelay.create<RxBleDevice>()
 
 
     //avoid triggering concurrent peer refreshes
@@ -235,7 +233,7 @@ class LeStateImpl @Inject constructor(
      */
     override fun startServer(): Completable {
         val config =
-            ServerConfig(operationTimeout = Timeout(5, TimeUnit.SECONDS)).addService(gattService)
+            ServerConfig().addService(gattService)
 
         /*
          * NOTE: HIGHLY IMPORTANT: ACHTUNG!!
@@ -299,17 +297,10 @@ class LeStateImpl @Inject constructor(
         }
     }
 
-    override fun shouldConnect(luid: UUID): Boolean {
-        return !activeLuids.containsKey(luid)
-    }
-
     override fun updateActive(uuid: UUID?): Boolean {
         return (if (uuid != null) activeLuids.put(uuid, true) == null else false)
     }
 
-    override fun updateActive(scanResult: ScanResult): Boolean {
-        return updateActive(getAdvertisedLuid(scanResult))
-    }
     private fun cleanupConnection(mac: String, luid: UUID, dispose: Boolean,
                                   expected: ScatterbrainTransactionSubcomponent? = null) {
         broadcastReceiverState.killBatch(luid)
@@ -353,15 +344,6 @@ class LeStateImpl @Inject constructor(
             }
             else -> activeLuids.remove(luid)
         }
-    }
-
-    override fun shouldConnect(res: ScanResult): Boolean {
-        val advertisingLuid = getAdvertisedLuid(res)
-        return advertisingLuid != null && !activeLuids.containsKey(advertisingLuid)
-    }
-
-    override fun activeCount(): Int {
-        return activeLuids.size
     }
 
     override fun processScanResult(
@@ -440,10 +422,6 @@ class LeStateImpl @Inject constructor(
     }
      */
 
-    override fun observeDisconnects(): Observable<RxBleDevice> {
-        return disconnectRelay
-    }
-
     override fun establishConnectionCached(
         device: RxBleDevice, luid: UUID, reverse: Boolean
     ): Single<ScatterbrainTransactionSubcomponent> {
@@ -494,7 +472,6 @@ class LeStateImpl @Inject constructor(
                         .doFinally {
                             LOG.e("client onDisconnect $luid")
                             res.bluetoothLeRadioModule().cancelTransaction()
-                            disconnectRelay.accept(device)
                             advertiser.setBusy(false)
                             cleanupConnection(device.macAddress, luid, false, expected = res)
                         }

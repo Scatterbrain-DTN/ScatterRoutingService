@@ -5,8 +5,6 @@ import dagger.Module
 import dagger.Subcomponent
 import net.ballmerlabs.uscatterbrain.GattServerTransactionScope
 import net.ballmerlabs.uscatterbrain.ServerTransactionSubcomponent
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.NotificationSetupTransaction
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.NotificationSetupTransactionImpl
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.ServerResponseTransaction
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.ServerResponseTransactionImpl
 
@@ -23,13 +21,7 @@ interface FakeServerTransactionSubcomponent: ServerTransactionSubcomponent {
         @Binds
         @GattServerTransactionScope
         abstract fun bindServerResponseTransaction(impl: ServerResponseTransactionImpl): ServerResponseTransaction
-
-        @Binds
-        @GattServerTransactionScope
-        abstract fun bindNotificationSetupTransaction(impl: NotificationSetupTransactionImpl): NotificationSetupTransaction
     }
 
     override fun serverResponseTransaction(): ServerResponseTransaction
-
-    override fun notificationSetupTransaction(): NotificationSetupTransaction
 }

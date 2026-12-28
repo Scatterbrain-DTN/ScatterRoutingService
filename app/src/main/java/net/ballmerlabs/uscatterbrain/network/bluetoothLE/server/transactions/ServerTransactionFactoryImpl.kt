@@ -37,14 +37,4 @@ class ServerTransactionFactoryImpl @Inject constructor(
             .build()
             .serverResponseTransaction()
     }
-
-    override fun prepareNotificationSetupTransaction(
-        device: RxBleDevice,
-        characteristic: UUID
-    ): NotificationSetupTransaction {
-        return builder.get()
-            .device(device)
-            .characteristic(characteristic)
-            .build().notificationSetupTransaction()
-    }
 }

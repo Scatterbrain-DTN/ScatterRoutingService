@@ -5,8 +5,6 @@ import com.polidea.rxandroidble2.internal.operations.TimeoutConfiguration
 import dagger.*
 import net.ballmerlabs.uscatterbrain.GattServerConnectionScope
 import net.ballmerlabs.uscatterbrain.GattServerConnectionSubcomponent
-import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionFactory
-import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionFactoryImpl
 import net.ballmerlabs.uscatterbrain.ScatterbrainTransactionSubcomponent
 import net.ballmerlabs.uscatterbrain.ServerTransactionSubcomponent
 import net.ballmerlabs.uscatterbrain.mock.FakeTransactionSubcomponent
@@ -59,10 +57,6 @@ interface FakeGattServerConnectionSubcomponent: GattServerConnectionSubcomponent
         @Binds
         @GattServerConnectionScope
         abstract fun bindsServerState(impl: ServerStateImpl): ServerState
-
-        @Binds
-        @GattServerConnectionScope
-        abstract fun bindsTransactionFactory(impl: ScatterbrainTransactionFactoryImpl): ScatterbrainTransactionFactory
 
         @Binds
         @GattServerConnectionScope

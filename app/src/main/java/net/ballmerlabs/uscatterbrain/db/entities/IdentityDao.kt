@@ -27,15 +27,6 @@ interface IdentityDao {
     @Query("SELECT * FROM identities WHERE fingerprint IN (:fingerprint)")
     fun getIdentityByFingerprintMaybe(fingerprint: UUID): Maybe<Identity>
 
-    @Query("SELECT * FROM identities WHERE identityID IN (:ids)")
-    fun getByID(ids: List<Long>): Single<List<KeylessIdentity>>
-
-    @Query("SELECT * FROM identities WHERE givenname IN (:names)")
-    fun getByGivenName(names: Array<String>): Single<List<KeylessIdentity>>
-
-    @Query("SELECT * FROM keys WHERE keyID IN (:ids)")
-    fun getKeys(ids: List<Long>): Single<List<Keys>>
-
     @Transaction
     @Query("SELECT * FROM identities WHERE send ORDER BY RANDOM() LIMIT :count")
     fun getTopRandom(count: Int): Single<List<Identity>>
@@ -50,10 +41,6 @@ interface IdentityDao {
     @Query("SELECT COUNT(*) FROM identities WHERE send")
     fun getNumSendableIdentities(): Single<Int>
 
-    @Insert
-    fun insert(identity: KeylessIdentity): Single<Long>
-
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun __insertAll(identities: KeylessIdentity): Long
 
@@ -67,17 +54,8 @@ interface IdentityDao {
     fun restoreIdentities(): Completable
 
 
-    @Query("UPDATE identities SET send = :send WHERE identityID = :id")
-    fun setIdentitySend(id: Long, send: Boolean): Completable
-
     @Query("UPDATE identities SET send = :send WHERE fingerprint = :fingerprint")
     fun setIdentitySend(fingerprint: UUID, send: Boolean): Completable
-
-    @Query("UPDATE identities SET send = original_send WHERE identityID = :id")
-    fun restoreIdentitySend(id: Long): Completable
-
-    @Query("UPDATE identities SET send = original_send WHERE fingerprint = :fingerprint")
-    fun restoreIdentitySend(fingerprint: UUID): Completable
 
     @Transaction
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -89,13 +67,6 @@ interface IdentityDao {
         __insertKeys(identity.keys)
         return identityID
     }
-
-    @Delete
-    fun delete(identity: KeylessIdentity): Completable
-
-    @Transaction
-    @Delete(entity = KeylessIdentity::class)
-    fun deleteIdentityByFingerprint(vararg fingerprint: JustFingerprint): Completable
 
     @Transaction
     @Delete(entity = KeylessIdentity::class)

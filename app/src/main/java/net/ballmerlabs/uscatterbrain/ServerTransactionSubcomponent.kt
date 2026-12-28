@@ -7,8 +7,6 @@ import dagger.BindsInstance
 import dagger.Module
 import dagger.Subcomponent
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.GattServerConnection
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.NotificationSetupTransaction
-import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.NotificationSetupTransactionImpl
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.ServerResponseTransaction
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions.ServerResponseTransactionImpl
 import java.util.UUID
@@ -67,13 +65,7 @@ interface ServerTransactionSubcomponent {
         @Binds
         @GattServerTransactionScope
         abstract fun bindServerResponseTransaction(impl: ServerResponseTransactionImpl): ServerResponseTransaction
-
-        @Binds
-        @GattServerTransactionScope
-        abstract fun bindNotificationSetupTransaction(impl: NotificationSetupTransactionImpl): NotificationSetupTransaction
     }
 
     fun serverResponseTransaction(): ServerResponseTransaction
-
-    fun notificationSetupTransaction(): NotificationSetupTransaction
 }

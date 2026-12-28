@@ -4,8 +4,6 @@ import android.content.Context
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Flowable
-import io.reactivex.Maybe
-import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.disposables.Disposable
@@ -107,8 +105,6 @@ class MeshtasticSessionStateImpl @Inject constructor(
     }
 
 
-    private fun disableWatchdog() = watchdog.getAndSet(null)?.dispose()
-
     private fun newStream(u: StreamPair?): StreamPair {
         return when (u) {
             null -> {
@@ -143,15 +139,6 @@ class MeshtasticSessionStateImpl @Inject constructor(
         getStream()
     }
 
-    override fun <R> mapStageSingle(onSuccess: Stage, func: (Stage) -> Single<R>): Single<R> {
-        return Single.fromCallable {
-            stage.getAndSet(Stage.LOCKED)
-        }.flatMap { s ->
-            func(s).doOnSuccess { stage.set(onSuccess) }
-        }
-
-    }
-
     override fun <R> mapStagePublisher(
         onSuccess: Stage,
         func: (Stage) -> Flowable<R>,
@@ -160,55 +147,6 @@ class MeshtasticSessionStateImpl @Inject constructor(
             stage.getAndSet(Stage.LOCKED)
         }.flatMapPublisher { s ->
             func(s).doOnComplete { stage.set(onSuccess) }
-        }
-    }
-
-    override fun <R> mapStageMaybe(onSuccess: Stage, func: (Stage) -> Maybe<R>): Maybe<R> {
-        return Single.fromCallable {
-            stage.getAndSet(Stage.LOCKED)
-        }.flatMapMaybe { s ->
-            func(s).doOnSuccess { stage.set(onSuccess) }
-        }
-    }
-
-    override fun <R> mapStageObservable(
-        onSuccess: Stage,
-        func: (Stage) -> Observable<R>,
-    ): Observable<R> {
-        return Single.fromCallable {
-            stage.getAndSet(Stage.LOCKED)
-        }.flatMapObservable { s ->
-            func(s)
-                .doOnComplete { stage.set(onSuccess) }
-        }
-    }
-
-    override fun mapStageCompletable(onSuccess: Stage, func: (Stage) -> Completable): Completable {
-        return Single.fromCallable {
-            stage.getAndSet(Stage.LOCKED)
-        }.flatMapCompletable { s ->
-            func(s)
-                .doOnComplete { stage.set(onSuccess) }
-        }
-    }
-
-    override fun mapStage(func: (Stage) -> Single<Stage>): Single<Stage> {
-        return Single.defer {
-            val new = stage.getAndSet(Stage.LOCKED)
-            if (new == Stage.LOCKED) {
-                return@defer Single.error(ConcurrentModificationException())
-            }
-            func(new)
-                .flatMap { v ->
-                    when (v) {
-                        Stage.LOCKED -> Single.error(
-                            ConcurrentModificationException()
-                        )
-
-                        else -> Single.just(v)
-                    }
-                }
-                .doOnSuccess { v -> stage.set(v) }
         }
     }
 
@@ -489,16 +427,6 @@ class MeshtasticSessionStateImpl @Inject constructor(
                     }
                 }
             }
-    }
-
-    override fun awaitHandshake(): Completable {
-        return handshake.updateAndGet { v ->
-            if (v.hasComplete()) {
-                CompletableSubject.create()
-            } else {
-                v
-            }
-        }!!
     }
 
     @Throws(Throwable::class)

@@ -38,8 +38,4 @@ class QueueReleasingEmitterWrapper<T : Any>(
     override fun cancel() {
         isEmitterCanceled.set(true)
     }
-
-    @get:Synchronized
-    val isWrappedEmitterUnsubscribed: Boolean
-        get() = isEmitterCanceled.get()
 }

@@ -54,10 +54,6 @@ interface GattServerConnectionSubcomponent {
         @GattServerConnectionScope
         abstract fun bindCachedConnection(impl: CachedLEServerConnectionImpl): CachedLeServerConnection
 
-        @Binds
-        @GattServerConnectionScope
-        abstract fun bindsTransactionFactory(impl: ScatterbrainTransactionFactoryImpl): ScatterbrainTransactionFactory
-
         companion object {
             @Provides
             @JvmStatic
@@ -80,5 +76,4 @@ interface GattServerConnectionSubcomponent {
 
     fun connection(): GattServerConnection
     fun cachedConnection(): CachedLeServerConnection
-    fun factory(): ScatterbrainTransactionFactory
 }

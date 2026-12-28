@@ -15,9 +15,4 @@ interface ServerTransactionFactory {
             characteristic: BluetoothGattCharacteristic,
             operation: GattServerConnection.Operation
     ): ServerResponseTransaction
-
-    fun prepareNotificationSetupTransaction(
-            device: RxBleDevice,
-            characteristic: UUID
-    ): NotificationSetupTransaction
 }

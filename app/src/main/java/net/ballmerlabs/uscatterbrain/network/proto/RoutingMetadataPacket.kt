@@ -20,13 +20,6 @@ class RoutingMetadataPacket(packet: RoutingMetadata):
         ScatterSerializable<RoutingMetadata>(packet, MessageType.ROUTING_METADATA) {
     private val metadataMap = HashMap<UUID, ByteArray>()
 
-    private fun addMap(`val`: Map<String, ByteString>) {
-        metadataMap.clear()
-        for ((key, value) in `val`) {
-            metadataMap[UUID.fromString(key)] = value.toByteArray()
-        }
-    }
-
     private val map: Map<String, ByteString>
         get() {
             val result: MutableMap<String, ByteString> = HashMap()
@@ -53,10 +46,6 @@ class RoutingMetadataPacket(packet: RoutingMetadata):
             var empty: Boolean = false,
             var uuid: UUID? = null
     ) {
-        fun addMetadata(map: Map<UUID, ByteArray>) = apply {
-            this.map.putAll(map)
-        }
-
         fun setEmpty() = apply {
             empty = true
         }

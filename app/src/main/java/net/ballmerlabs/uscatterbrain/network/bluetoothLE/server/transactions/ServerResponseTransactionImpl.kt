@@ -1,7 +1,6 @@
 package net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.transactions
 
 import android.bluetooth.BluetoothGattCharacteristic
-import android.bluetooth.BluetoothGattServer
 import com.polidea.rxandroidble2.RxBleDevice
 import io.reactivex.Completable
 import net.ballmerlabs.uscatterbrain.GattServerTransactionScope
@@ -11,13 +10,11 @@ import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.ServerOperations
 import net.ballmerlabs.uscatterbrain.network.bluetoothLE.server.operations.ServerConnectionOperationQueue
 import java.util.UUID
 import javax.inject.Inject
-import javax.inject.Provider
 
 @GattServerTransactionScope
 class ServerResponseTransactionImpl @Inject constructor(
     override val remoteDevice: RxBleDevice,
     private val config: ServerTransactionSubcomponent.TransactionConfig,
-    private val server: Provider<BluetoothGattServer>,
     private val operationQueue: ServerConnectionOperationQueue,
     private val operationsProvider: ServerOperationsProvider,
     override val uuid: UUID,

@@ -37,7 +37,6 @@ import scatterbrain.Merkle.DeclareHashesMode
 import java.util.Random
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Named
@@ -232,21 +231,6 @@ class WifiDirectRadioModuleImpl @Inject constructor(
 
     }
 
-    override fun isCreatedGroup(): Boolean {
-        return mBroadcastReceiver.getCurrentGroup().isEmpty.blockingGet()
-    }
-
-    override fun safeShutdownGroup(timeout: Long, timeUnit: TimeUnit): Completable {
-        return mBroadcastReceiver.observePeers().takeUntil { v ->
-            mBroadcastReceiver.connectedDevices().isEmpty()
-        }.ignoreElements().timeout(
-            timeout,
-            timeUnit,
-            timeoutScheduler,
-            Completable.error(TimeoutException("failed to safeShutdown group"))
-        ).concatWith(mBroadcastReceiver.removeCurrentGroup())
-    }
-
     /**
      * create a wifi direct group with this device as the owner
      */
@@ -378,55 +362,11 @@ class WifiDirectRadioModuleImpl @Inject constructor(
         //   return FakeWifiP2pConfig.GROUP_OWNER_BAND_AUTO
         return Maybe.create { m ->
             LOG.w("getBand, 5ghz supported ${manager.is5GHzBandSupported} connected")
-//            val request = NetworkRequest.Builder()
-//                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-//                .build()
 
             val connectivityManager =
                 mContext.getSystemService(ConnectivityManager::class.java) as ConnectivityManager
             val current = connectivityManager.activeNetwork
             val networkCapabilities = connectivityManager.getNetworkCapabilities(current)
-//
-//            val networkCallback = object : NetworkCallback() {
-//
-//                override fun onAvailable(network: Network) {
-//                    super.onAvailable(network)
-//                }
-//
-//                override fun onCapabilitiesChanged(
-//                    network: Network,
-//                    networkCapabilities: NetworkCapabilities
-//                ) {
-//                    val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-//                        val wifiInfo = networkCapabilities.transportInfo as WifiInfo
-//                        Pair(wifiInfo.frequency, wifiInfo.bssid != null)
-//                    } else {
-//                        Pair(
-//                            manager.connectionInfo?.frequency,
-//                            manager.connectionInfo?.bssid != null
-//                        )
-//                    }
-//
-//                    val connected = res.second
-//                    val freq = res.first
-//                    LOG.v("got freq=$freq connected=$connected")
-//                    if (connected && (freq in 5_150..5_885))
-//                        m.onSuccess(FakeWifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
-//                    else if (connected && (freq in 2_400..2_483))
-//                        m.onSuccess(FakeWifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
-//                    else if (connected && (freq == -1))
-//                        m.onSuccess(FakeWifiP2pConfig.GROUP_OWNER_BAND_AUTO)
-//                    else if (!connected)
-//                        m.onComplete()
-//                    else {
-//                        val exc = IllegalStateException("wifi connected with invalid frequency $freq")
-//                        LOG.e("wifi connected with invalid frequency $freq")
-//                        firebaseWrapper.recordException(exc)
-//                        m.onError(exc)
-//                    }
-//                }
-//            }
-//            connectivityManager.requestNetwork(request, networkCallback); // For request
 
             val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val wifiInfo = networkCapabilities?.transportInfo as WifiInfo?

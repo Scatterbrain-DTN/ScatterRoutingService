@@ -47,13 +47,6 @@ class QueueSubject<T>(): FlowableSubscriber<T> {
         }
     }
 
-    fun hasItem(): Boolean {
-        Log.v("debug","queue hasItem empty=${queue.isEmpty()} item=${queue.peek()?.item}")
-        lock.withLock {
-            return !(queue.isEmpty() || queue.peek()?.item == null)
-        }
-    }
-
     fun getOrNull(): Single<QueueItem<T>> {
         return Single.defer {
             lock.withLock {

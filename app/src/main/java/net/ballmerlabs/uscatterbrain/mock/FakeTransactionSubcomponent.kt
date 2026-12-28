@@ -21,11 +21,6 @@ import javax.inject.Named
 @ScatterbrainTransactionScope
 @Subcomponent(modules = [FakeTransactionSubcomponent.ScatterbrainTransactionModule::class])
 interface FakeTransactionSubcomponent: ScatterbrainTransactionSubcomponent {
-    object NamedSchedulers {
-        const val WIFI_READ = "wifi-read"
-        const val WIFI_WRITE = "wifi-write"
-    }
-
     @Subcomponent.Builder
     interface Builder: ScatterbrainTransactionSubcomponent.Builder {
         @BindsInstance
@@ -50,30 +45,14 @@ interface FakeTransactionSubcomponent: ScatterbrainTransactionSubcomponent {
             @Provides
             @JvmStatic
             @ScatterbrainTransactionScope
-            @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_READ)
-            fun providesBleReadScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(
-                    ScatterbrainThreadFactory(
-                    ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_READ
-                    )
-                )
-            }
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
             fun providesTransactionFinalizer(
                 @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.TRANS_IO) transIo: Scheduler,
                 @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_PARSE) bleParse: Scheduler,
-                @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_WRITE) bleWrite: Scheduler,
-                @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_READ) bleRead: Scheduler
             ): TransactionFinalizer {
                 return object : TransactionFinalizer {
                     override fun onFinalize() {
                         transIo.shutdown()
                         bleParse.shutdown()
-                        bleWrite.shutdown()
-                        bleRead.shutdown()
                     }
                 }
             }
@@ -93,18 +72,6 @@ interface FakeTransactionSubcomponent: ScatterbrainTransactionSubcomponent {
             @Provides
             @JvmStatic
             @ScatterbrainTransactionScope
-            @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_WRITE)
-            fun providesBleWriteScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(
-                    ScatterbrainThreadFactory(
-                    ScatterbrainTransactionSubcomponent.NamedSchedulers.BLE_WRITE
-                    )
-                )
-            }
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
             @Named(ScatterbrainTransactionSubcomponent.NamedSchedulers.TRANS_IO)
             fun providesTransIoScheduler(): Scheduler {
                 return RxJavaPlugins.createIoScheduler(
@@ -113,24 +80,6 @@ interface FakeTransactionSubcomponent: ScatterbrainTransactionSubcomponent {
                     )
                 )
             }
-
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
-            @Named(NamedSchedulers.WIFI_READ)
-            fun providesWifiReadScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.WIFI_READ))
-            }
-
-            @Provides
-            @JvmStatic
-            @ScatterbrainTransactionScope
-            @Named(NamedSchedulers.WIFI_WRITE)
-            fun providesWifiWriteScheduler(): Scheduler {
-                return RxJavaPlugins.createSingleScheduler(ScatterbrainThreadFactory(NamedSchedulers.WIFI_WRITE))
-            }
-
         }
     }
 
