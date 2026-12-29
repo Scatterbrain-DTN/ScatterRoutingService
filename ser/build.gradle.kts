@@ -4,11 +4,11 @@ plugins {
     id("java-library")
     id("org.jetbrains.kotlin.jvm")
     id("com.google.devtools.ksp")
-    id("com.google.protobuf") version "0.10.0"
+    id("com.google.protobuf") version "0.10.1"
 }
 
-val protobuf_version = "4.30.2"
-val rxJavaVersion = "2.2.17"
+val protobuf_version = "4.37.1"
+val rxJavaVersion = "2.2.21"
 
 
 

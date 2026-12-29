@@ -4,7 +4,7 @@ plugins {
     id("com.android.library")
     id("com.google.devtools.ksp")
     id("org.jetbrains.kotlin.plugin.parcelize")
-    id("org.jetbrains.dokka") version "2.2.0"
+    id("org.jetbrains.dokka") version "2.3.1"
 }
 
 
@@ -95,7 +95,7 @@ android {
 
 apply( "../scatterbrainSDK/gradle/jacoco.gradle")
 
-val protobuf_version = "4.30.2"
+val protobuf_version = "4.37.1"
 /*
 configurations {
     configureEach {
@@ -110,8 +110,8 @@ configurations {
 
 
 dependencies {
-    val lifecycle_version = "2.8.2"
-    val dagger_version = "2.59.2"
+    val lifecycle_version = "2.11.1"
+    val dagger_version = "2.61"
     implementation(libs.appcompat)
     implementation(libs.protobuf.kotlin)
     implementation(libs.room.runtime)
@@ -222,7 +222,7 @@ dependencies {
     testImplementation(libs.androidx.monitor)
     testImplementation(libs.androidx.core.ktx)
     androidTestImplementation(libs.junit)
-    val work_version = "2.10.0"
+    val work_version = "2.12.0"
 
     // (Java only)
     implementation(libs.androidx.work.runtime)

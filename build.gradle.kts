@@ -2,9 +2,9 @@ import org.gradle.kotlin.dsl.dependencies
 
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
-    val kotlin_version = "2.4.0"
-    val hilt_version = "2.59.2"
-    val rxJavaVersion = "2.2.17"
+    val kotlin_version = "2.5.0"
+    val hilt_version = "2.61"
+    val rxJavaVersion = "2.2.21"
     repositories {
         maven {
             url = uri("https://plugins.gradle.org/m2/")
@@ -30,10 +30,10 @@ buildscript {
 }
 
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.4.0"
-    id("com.google.devtools.ksp") version "2.3.9" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.0" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.0" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.16" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0" apply false
 }
 
 allprojects {

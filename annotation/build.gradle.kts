@@ -4,7 +4,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val rxJavaVersion = "2.2.17"
+val rxJavaVersion = "2.2.21"
 
 
 java {
@@ -15,13 +15,13 @@ java {
         }
 }
 
-val protobuf_version = "4.30.2"
+val protobuf_version = "4.37.1"
 
 dependencies {
     annotationProcessor(libs.dagger.compiler)
     implementation("com.google.protobuf:protobuf-kotlin:$protobuf_version")
     ksp(libs.dagger.compiler)
-    implementation("com.google.devtools.ksp:symbol-processing-api:2.3.9")
+    implementation("com.google.devtools.ksp:symbol-processing-api:2.3.16")
     implementation(libs.kotlinpoet.ksp)
     implementation("io.reactivex.rxjava2:rxjava:$rxJavaVersion")
     implementation(project(":ser"))
