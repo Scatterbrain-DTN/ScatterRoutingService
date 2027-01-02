@@ -30,15 +30,20 @@ interface RoutingServiceBackend {
         const val DEFAULT_TRANSACTIONTIMEOUT: Long = 120
     }
 
-    fun sendAndSignMessage(message: ScatterMessage, identity: UUID, callingPackageName: String): Completable
-    fun sendAndSignMessages(messages: List<ScatterMessage>, identity: UUID, callingPackageName: String): Completable
+    /**
+     * Apps sharing a uid can't be told apart, so access to an identity is granted if any of
+     * [callingPackages] (every package with the caller's uid) is authorized for it.
+     * [callingPackageName] is only used to record who sent the message.
+     */
+    fun sendAndSignMessage(message: ScatterMessage, identity: UUID, callingPackageName: String, callingPackages: List<String>): Completable
+    fun sendAndSignMessages(messages: List<ScatterMessage>, identity: UUID, callingPackageName: String, callingPackages: List<String>): Completable
     fun generateIdentity(name: String, callingPackageName: String, desktop: Boolean): Single<Identity>
     fun authorizeApp(fingerprint: UUID, packageName: String, desktop: Boolean): Completable
     fun deauthorizeApp(fingerprint: UUID, packageName: String): Completable
     fun removeIdentity(name: UUID, callingPackageName: String): Completable
     fun sendMessage(message: ScatterMessage, callingPackageName: String): Completable
     fun sendMessages(messages: List<ScatterMessage>, callingPackageName: String): Completable
-    fun signDataDetached(data: ByteArray, identity: UUID, callingPackageName: String): Single<ByteArray>
+    fun signDataDetached(data: ByteArray, identity: UUID, callingPackages: List<String>): Single<ByteArray>
     fun verifyData(data: ByteArray, sig: ByteArray, identity: UUID): Single<Boolean>
     fun getIdentity(fingerprint: UUID): Single<Identity>
     fun refreshPeers(): Completable

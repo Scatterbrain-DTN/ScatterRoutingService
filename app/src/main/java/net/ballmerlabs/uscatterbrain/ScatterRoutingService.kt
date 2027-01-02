@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleService
 import com.akaita.java.rxjava2debug.extensions.RxJavaAssemblyException
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.jakewharton.rxrelay2.BehaviorRelay
+import io.reactivex.Completable
 import io.reactivex.Observable
 import io.reactivex.Single
 import io.reactivex.disposables.Disposable
@@ -149,32 +150,35 @@ class ScatterRoutingService : LifecycleService() {
             )
         }
 
-        // note: we have to get the package name from the Stub class because
+        // note: we have to get the package names from the Stub class because
         // the binder is called via a proxy that may run as a different process
         // must be read on the binder thread (Binder.getCallingUid is per-call), before any async hop.
-        // The package row is written at most once per uid per service lifetime, in the background.
-        private val callingPackageName: String
+        // The package rows are written at most once per uid per service lifetime, in the background.
+        private val callingPackageNames: List<String>
             get() {
                 val uid = getCallingUid()
-                val pkg = packageManager.getPackagesForUid(uid)?.firstOrNull() ?: ""
-                if (pkg.isNotEmpty() && updatedUids.add(uid)) {
-                    // registered before subscribing so a synchronous completion still cleans up
+
+                val pkgs = packageManager?.getPackagesForUid(uid)
+                    ?.filter { it.isNotEmpty() }?.sorted() ?: emptyList()
+                if (pkgs.isNotEmpty() && updatedUids.add(uid)) {
                     val pending = SerialDisposable()
                     pendingPackageUpdates[uid] = pending
                     pending.replace(
-                        mBackend.datastore.updatePackage(pkg)
+                        Completable.mergeDelayError(pkgs.map { mBackend.datastore.updatePackage(it) })
                             .doFinally { pendingPackageUpdates.remove(uid, pending) }
-                            .subscribe(
-                                { },
-                                { err ->
-                                    updatedUids.remove(uid) // retry on the next call
-                                    LOG.e("failed to update package $pkg: $err")
-                                }
-                            )
+                            .subscribe({ }, { err ->
+                                updatedUids.remove(uid) // retry on the next call
+                                LOG.e("failed to update packages $pkgs: $err")
+                            })
                     )
                 }
-                return pkg
+                return pkgs
             }
+
+        // One stable name for the caller, for storage only. With a shared uid this may not be the
+        // app that actually called, so access checks must use callingPackageNames.
+        private val callingPackageName: String
+            get() = callingPackageNames.firstOrNull() ?: ""
 
         // fail if access permission is not granted
         @Throws(SecurityException::class)
@@ -284,7 +288,7 @@ class ScatterRoutingService : LifecycleService() {
          */
         override fun signDataDetached(data: ByteArray, identity: ParcelUuid): ByteArray {
             checkAccessPermission()
-            return mBackend.signDataDetached(data, identity.uuid, callingPackageName).blockingGet()
+            return mBackend.signDataDetached(data, identity.uuid, callingPackageNames).blockingGet()
         }
 
         /**
@@ -298,7 +302,7 @@ class ScatterRoutingService : LifecycleService() {
         @Throws(SecurityException::class)
         override fun sendAndSignMessage(message: ScatterMessage, identity: ParcelUuid) {
             checkAccessPermission()
-            mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName).blockingAwait()
+            mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName, callingPackageNames).blockingAwait()
         }
 
         /**
@@ -1012,7 +1016,7 @@ class ScatterRoutingService : LifecycleService() {
             val deathSetup = setupDeathRecipient(handle, binderCallback)
                 ?: return
             track(handle, callingPackageName, binderCallback, deathSetup) {
-                mBackend.signDataDetached(data, identity.uuid, callingPackageName)
+                mBackend.signDataDetached(data, identity.uuid, callingPackageNames)
                     .doOnDispose {
                         callbackHandles.remove(handle)
                         deathSetup.second()
@@ -1205,7 +1209,7 @@ class ScatterRoutingService : LifecycleService() {
             val deathSetup = setupDeathRecipient(handle, binderCallback)
                 ?: return
             track(handle, callingPackageName, binderCallback, deathSetup) {
-                mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName)
+                mBackend.sendAndSignMessage(message, identity.uuid, callingPackageName, callingPackageNames)
                     .doOnDispose {
                         callbackHandles.remove(handle)
                         deathSetup.second()
@@ -1239,7 +1243,7 @@ class ScatterRoutingService : LifecycleService() {
             val deathSetup = setupDeathRecipient(handle, binderCallback)
                 ?: return
             track(handle, callingPackageName, binderCallback, deathSetup) {
-                mBackend.sendAndSignMessages(message, identity.uuid, callingPackageName)
+                mBackend.sendAndSignMessages(message, identity.uuid, callingPackageName, callingPackageNames)
                     .doOnDispose {
                         callbackHandles.remove(handle)
                         deathSetup.second()

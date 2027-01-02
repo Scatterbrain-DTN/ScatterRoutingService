@@ -132,15 +132,15 @@ class RoutingServiceBackendImpl @Inject constructor(
      */
     @SuppressLint("PackageManagerGetSignatures")
     @Throws(RemoteException::class)
-    private fun verifyCallingSig(acl: ACL, callingPackageName: String): Completable {
+    private fun verifyCallingSig(acl: ACL, callingPackages: List<String>): Completable {
         return Completable.fromAction {
             try {
-                if (callingPackageName != acl.packageName) {
+                if (acl.packageName !in callingPackages) {
                     throw RemoteException("invalid packagename, access denied")
                 }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                     val info = context.packageManager.getPackageInfo(
-                        callingPackageName,
+                        acl.packageName,
                         PackageManager.GET_SIGNING_CERTIFICATES
                     )
                     var failed = true
@@ -155,7 +155,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                     }
                 } else {
                     val info = context.packageManager.getPackageInfo(
-                        callingPackageName,
+                        acl.packageName,
                         PackageManager.GET_SIGNATURES
                     )
                     for (sig in info.signatures!!) {
@@ -193,7 +193,7 @@ class RoutingServiceBackendImpl @Inject constructor(
     override fun signDataDetached(
         data: ByteArray,
         identity: UUID,
-        callingPackageName: String,
+        callingPackages: List<String>,
     ): Single<ByteArray> {
         return datastore.getACLs(identity)
             .flatMapObservable { v ->
@@ -204,7 +204,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                 }
             }
             .flatMapSingle { acl ->
-                verifyCallingSig(acl, callingPackageName)
+                verifyCallingSig(acl, callingPackages)
                     .toSingleDefault(true)
                     .onErrorReturnItem(false)
             }
@@ -255,6 +255,7 @@ class RoutingServiceBackendImpl @Inject constructor(
         message: ScatterMessage,
         identity: UUID,
         callingPackageName: String,
+        callingPackages: List<String>,
     ): Completable {
         return datastore.getACLs(identity)
             .flatMapObservable { v ->
@@ -265,7 +266,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                 }
             }
             .flatMapSingle { acl ->
-                verifyCallingSig(acl, callingPackageName)
+                verifyCallingSig(acl, callingPackages)
                     .toSingleDefault(true)
                     .onErrorReturnItem(false)
             }
@@ -294,6 +295,7 @@ class RoutingServiceBackendImpl @Inject constructor(
         messages: List<ScatterMessage>,
         identity: UUID,
         callingPackageName: String,
+        callingPackages: List<String>,
     ): Completable {
         return datastore.getACLs(identity)
             .flatMapObservable { v ->
@@ -304,7 +306,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                 }
             }
             .flatMapSingle { acl ->
-                verifyCallingSig(acl, callingPackageName)
+                verifyCallingSig(acl, callingPackages)
                     .toSingleDefault(true)
                     .onErrorReturnItem(false)
             }
