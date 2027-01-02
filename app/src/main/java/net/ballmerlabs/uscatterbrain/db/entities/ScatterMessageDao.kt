@@ -65,8 +65,12 @@ abstract class ScatterMessageDao {
     ): Single<List<DbMessage>>
 
     @Transaction
-    @Query("DELETE FROM messages WHERE receiveDate BETWEEN :start AND :end")
+    @Query("DELETE FROM globalhash WHERE globalhash IN (SELECT fileGlobalHash FROM messages WHERE receiveDate BETWEEN :start AND :end)")
     abstract fun deleteByDate(start: Long, end: Long): Single<Int>
+
+    @Transaction
+    @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE receiveDate BETWEEN :start AND :end")
+    abstract fun getByDate(start: Long, end: Long): Single<List<DbMessage>>
 
     @Transaction
     @Query("SELECT * FROM messages INNER JOIN globalhash ON fileGlobalHash = globalhash.globalhash WHERE filepath IN (:filePaths)")
@@ -204,7 +208,6 @@ abstract class ScatterMessageDao {
 
     @Delete
     abstract fun delete(message: GlobalHash): Completable
-
 
     @Query("DELETE FROM globalhash WHERE filepath = :path")
     abstract fun deleteByPath(path: String): Int

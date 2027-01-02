@@ -140,6 +140,16 @@ data class DbMessage(
                 prefix, hashAsUUID(globalHash).toString() + message.extension
             )
         }
+        
+        fun getPath(
+            prefix: File,
+            message: HashlessScatterMessage,
+            globalHash: ByteArray
+        ): File {
+            return  File(
+                prefix, hashAsUUID(globalHash).toString() + message.extension
+            )
+        }
 
         fun from(
             message: DesktopMessage,

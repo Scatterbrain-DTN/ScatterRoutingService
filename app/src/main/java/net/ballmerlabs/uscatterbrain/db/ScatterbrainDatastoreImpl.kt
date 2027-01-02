@@ -1192,8 +1192,13 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     override fun purge(start: Date, endDate: Date): Completable {
         return Completable.fromAction {
             mDatastore.merkleDao().getLock().withLock {
+                mDatastore.scatterMessageDao().getByDate(start.time, endDate.time)
+                    .flatMapObservable { v -> Observable.fromIterable(v) }
+                    .filter { v -> v.message.body == null }
+                    .flatMapCompletable { v -> deleteFile(File(v.file.global.filePath)) }
+                    .blockingAwait()
                 mDatastore.scatterMessageDao().deleteByDate(start.time, endDate.time).blockingGet()
-                mDatastore.merkleDao().nukeAllBundles().blockingAwait()
+                mDatastore.merkleDao().merkleRehashUnlocked(databaseScheduler).blockingGet()
             }
         }.subscribeOn(databaseScheduler)
     }

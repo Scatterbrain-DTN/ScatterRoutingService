@@ -9,6 +9,7 @@ import androidx.test.internal.runner.junit4.AndroidJUnit4ClassRunner
 import androidx.test.platform.app.InstrumentationRegistry
 import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
+import io.reactivex.Flowable
 import io.reactivex.Maybe
 import io.reactivex.Observable
 import io.reactivex.plugins.RxJavaPlugins
@@ -377,6 +378,88 @@ class DatastoreTest {
         datastore.rebuildMerkle().blockingAwait()
         val rebuilt = database.merkleDao().getDefaultRoot().blockingGet().hash
         assertEquals(rebuilt!!.toList(), rehashed!!.toList())
+    }
+
+    /**
+     * Purging part of the date range must delete exactly the messages in that range (bounds
+     * inclusive), keep the survivors reachable from the merkle root, and leave the root hash
+     * up to date without needing a separate rehash.
+     */
+    @Test
+    fun purgePartialRange() {
+        for (x in 0..<9) {
+            val apiMessage = ScatterMessage.Builder.newInstance(ctx, UUID.randomUUID().toBytes())
+                .setApplication("fmef")
+                .build()
+            datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
+        }
+
+        // Spread the messages out at 0, 1000, ... 8000 so the range doesn't depend on insert timing
+        val ids = database.scatterMessageDao().getAllMessages().map { m -> m.messageID!! }.sorted()
+        assertEquals(9, ids.size)
+        ids.forEachIndexed { i, id ->
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE messages SET receiveDate = ? WHERE messageID = ?",
+                arrayOf<Any>(i * 1000L, id)
+            )
+        }
+        database.merkleDao().merkleRehash(Schedulers.single()).blockingAwait()
+
+        // Survivors on both sides of the range
+        datastore.purge(Date(3000), Date(5000)).blockingAwait()
+
+        val expected = (ids.take(3) + ids.drop(6)).toSet()
+        val remaining = database.scatterMessageDao().getAllMessages()
+        assertEquals(expected, remaining.map { m -> m.messageID!! }.toSet())
+        assertTrue("survivor lost its bundle", remaining.all { m -> m.bundle != null })
+
+        val root = database.merkleDao().getDefaultRoot().blockingGet()
+        val reachable = database.merkleDao().getMessagesForBundleRecursive(root.id!!).blockingGet()
+        assertEquals(expected, reachable.map { m -> m.messageID!! }.toSet())
+
+        // Deliberately no rehash here: purge itself is responsible for it
+        assertNotNull(root.hash)
+        datastore.rebuildMerkle().blockingAwait()
+        val rebuilt = database.merkleDao().getDefaultRoot().blockingGet().hash
+        assertEquals("stale root hash after purge", rebuilt!!.toList(), root.hash!!.toList())
+    }
+
+    /** A file message that was purged must be stored again when a peer sends it again. */
+    @Test
+    fun purgedFileMessageCanBeReceivedAgain() {
+        val file = File.createTempFile("test", "jpeg", ctx.cacheDir)
+        file.writeBytes(UUID.randomUUID().toBytes())
+        val apiMessage = ScatterMessage.Builder.newInstance(file)
+            .setApplication("fmef")
+            .build()
+        datastore.insertAndHashFileFromApi(apiMessage, DEFAULT_BLOCKSIZE, "").blockingAwait()
+
+        // Capture what a peer would send, then start over with an empty datastore
+        val sent = datastore.getTopRandomMessages(1, listOf()).blockingFirst()
+        assertTrue(sent.toDisk)
+        val packets = sent.sequencePackets.filter { p -> !p.isEnd }.toList().blockingGet()
+        datastore.clear()
+
+        fun receive() = datastore.insertMessage(
+            WifiDirectRadioModule.BlockDataStream(
+                sent.headerPacket,
+                Flowable.fromIterable(packets),
+                datastore.cacheDir
+            )
+        ).blockingAwait()
+
+        receive()
+        assertEquals(1, database.scatterMessageDao().getAllMessages().size)
+
+        datastore.purge(Date(0), Date(Long.MAX_VALUE)).blockingAwait()
+        assertEquals(0, database.scatterMessageDao().getAllMessages().size)
+
+        receive()
+        assertEquals(
+            "purged message was discarded as a duplicate",
+            1,
+            database.scatterMessageDao().getAllMessages().size
+        )
     }
 
     @Test
@@ -990,7 +1073,7 @@ class DatastoreTest {
         datastore.trimDatastore(before, 0, 11).blockingAwait()
         assert(datastore.getApiMessages("fmef").blockingGet().size == size)
         datastore.trimDatastore(Date(), 0, 11).blockingAwait()
-        assert(datastore.getApiMessages("fmef").blockingGet().size == 0)
+        assert(datastore.getApiMessages("fmef").blockingGet().isEmpty())
     }
 
 
