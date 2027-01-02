@@ -10,12 +10,14 @@ import com.akaita.java.rxjava2debug.extensions.RxJavaAssemblyException
 import com.goterl.lazysodium.interfaces.Sign
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
+import io.reactivex.BackpressureStrategy
 import io.reactivex.Completable
 import io.reactivex.Observable
 import io.reactivex.Scheduler
 import io.reactivex.Single
 import io.reactivex.disposables.Disposable
 import io.reactivex.plugins.RxJavaPlugins
+import io.reactivex.subjects.PublishSubject
 import kotlinx.coroutines.rx2.rxCompletable
 import net.ballmerlabs.scatterbrainsdk.ConnectedDevice
 import net.ballmerlabs.scatterbrainsdk.HandshakeResult
@@ -71,6 +73,7 @@ class RoutingServiceBackendImpl @Inject constructor(
     private val LOG by scatterLog()
     private val protocolDisposableSet =
         Collections.newSetFromMap(ConcurrentHashMap<Disposable, Boolean>())
+    private val advertiseRequests = PublishSubject.create<Unit>().toSerialized()
 
     init {
         LOG.e("initializing backend")
@@ -87,6 +90,20 @@ class RoutingServiceBackendImpl @Inject constructor(
                 LOG.cry("triple fault $exc")
             }
         }
+
+        // One update at a time. Requests arriving mid-update are coalesced but never lost, so
+        // the last update always reads the merkle root after the last request.
+        val d = advertiseRequests.toFlowable(BackpressureStrategy.LATEST)
+            .concatMapCompletable({
+                Completable.defer { advertiser.setAdvertisingLuid() }
+                    .doOnError { err -> LOG.w("failed to update advertising data: $err") }
+                    .onErrorComplete()
+            }, 1)
+            .subscribe(
+                { LOG.v("advertising updates completed") },
+                { err -> LOG.e("advertising updates stopped: $err") }
+            )
+        protocolDisposableSet.add(d)
         //  RxBleLog.setLogLevel(RxBleLog.DEBUG)
         //RxDogTag.install()
         //RxJava2Debug.enableRxJava2AssemblyTracking(arrayOf("net.ballmerlabs.uscatterbrain"))
@@ -269,7 +286,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                 )
                     .doOnComplete { asyncRefreshPeers() }
             )
-            .andThen(datastore.rehashMerkleAsync())
+            .doOnComplete { asyncUpdateAdvertising() }
 
     }
 
@@ -311,7 +328,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                     }
                     .doOnComplete { asyncRefreshPeers() }
             )
-            .andThen(datastore.rehashMerkleAsync())
+            .doOnComplete { asyncUpdateAdvertising() }
             .doOnError { err ->
                 LOG.e("failed sendAndSignMessages: $err")
                 err.printStackTrace()
@@ -360,7 +377,7 @@ class RoutingServiceBackendImpl @Inject constructor(
 
     override fun sendMessage(message: ScatterMessage, callingPackageName: String): Completable {
         return datastore.insertAndHashFileFromApi(message, DEFAULT_BLOCKSIZE, callingPackageName)
-            .andThen(datastore.rehashMerkleAsync())
+            .doOnComplete { asyncUpdateAdvertising() }
             .doOnComplete { asyncRefreshPeers() }
     }
 
@@ -376,7 +393,7 @@ class RoutingServiceBackendImpl @Inject constructor(
                     callingPackageName
                 )
             }
-            .andThen(datastore.rehashMerkleAsync())
+            .doOnComplete { asyncUpdateAdvertising() }
     }
 
     @SuppressLint("PackageManagerGetSignatures")
@@ -469,6 +486,15 @@ class RoutingServiceBackendImpl @Inject constructor(
                 err.printStackTrace()
                 LOG.e("failed syncMeshtastic: $err")
             }
+    }
+
+    /**
+     * Advertise the current merkle root in the background. Updating waits for bluetooth
+     * advertising to be running and times out if it isn't, so callers must not wait on it
+     * or fail because of it.
+     */
+    private fun asyncUpdateAdvertising() {
+        advertiseRequests.onNext(Unit)
     }
 
     private fun asyncRefreshPeers() {

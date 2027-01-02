@@ -151,7 +151,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
     private val backgroundTasks = ConcurrentHashMap<CompletableSubject, Boolean>()
     private val rehashDisp = AtomicReference<Disposable?>(null)
     private val rehashWait = BehaviorSubject.create<Boolean>()
-    private val lock = ReentrantLock()
 
     override fun getStats(handshakeResult: HandshakeResult): Maybe<HandshakeResult> {
         return mDatastore.identityDao().getNumIdentities().flatMapMaybe { idc ->
@@ -503,7 +502,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                     .filter { s -> s > 0 }
                     .scan(size) { s, v ->
                         LOG.v("scan $s $v")
-                        s + v
+                        s - v
                     }
                     .takeUntil { v -> v <= max }
                     .ignoreElements()
@@ -1295,6 +1294,14 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                         }
                         .andThen(advertiser.setAdvertisingLuid())
                         .subscribeOn(databaseScheduler)
+                        .andThen(Completable.defer {
+                            if (rehashDisp.get() != null) {
+                                mDatastore.merkleDao()
+                                    .merkleRehash(databaseScheduler)
+                            } else {
+                                Completable.complete()
+                            }
+                        })
                         .doFinally {
                             leState.clearActive()
                             rehashDisp.getAndSet(null)?.dispose()

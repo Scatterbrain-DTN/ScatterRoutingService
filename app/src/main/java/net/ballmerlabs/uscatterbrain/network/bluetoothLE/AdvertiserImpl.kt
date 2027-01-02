@@ -293,7 +293,7 @@ class AdvertiserImpl @Inject constructor(
         return Completable.defer {
             val advertise = stopAdvertise().andThen( isAdvertising)
                 .takeUntil { v -> !v.first.isPresent }
-                .flatMapCompletable { v ->
+                .flatMapCompletable {
                     database.merkleDao().getDefaultRoot()
                         .subscribeOn(databaseScheduler)
                         .doOnSubscribe { LOG.v("getDefaultRoot startAdvertise") }
