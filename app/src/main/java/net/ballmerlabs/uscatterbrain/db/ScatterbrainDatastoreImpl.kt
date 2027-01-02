@@ -481,7 +481,7 @@ class ScatterbrainDatastoreImpl @Inject constructor(
             .firstOrError()
     }
 
-    private fun trimOnce(packageName: String): Maybe<Long> {
+    private fun trimOnce(packageName: String): Observable<Long> {
         return mDatastore.scatterMessageDao().getByReceiveDatePriority(packageName, 1)
             .subscribeOn(databaseScheduler)
             .flatMapObservable { list -> Observable.fromIterable(list) }
@@ -491,9 +491,6 @@ class ScatterbrainDatastoreImpl @Inject constructor(
                     .toSingleDefault(scatterMessage.message.fileSize)
             }
             .defaultIfEmpty(-1)
-            .reduce { acc, v ->
-                acc + v
-            }
     }
 
     override fun trimDatastore(packageName: String, max: Long): Completable {
@@ -517,9 +514,13 @@ class ScatterbrainDatastoreImpl @Inject constructor(
         return mDatastore.scatterMessageDao().getTotalSize()
             .subscribeOn(databaseScheduler)
             .flatMapCompletable { size ->
-                trimOnce(start, end)
-                    .repeat()
-                    .scan(size) { s, v -> s + v }
+                if (limit != null) {
+                    trimOnce(start, end)
+                        .repeat(limit.toLong())
+                } else {
+                    trimOnce(start, end)
+                        .repeat()
+                }.scan(size) { s, v -> s + v }
                     .takeUntil { v -> v <= max }
                     .ignoreElements()
             }
