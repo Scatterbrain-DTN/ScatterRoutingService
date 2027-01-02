@@ -219,12 +219,16 @@ abstract class MerkleDao {
     @Query("SELECT * FROM bundles WHERE depth = 0 LIMIT 1")
     abstract fun getRootSync(): MerkleBundle?
 
-    /** The single depth-0 root. Call with getLock() held so two callers can't both create one. */
-    fun getOrCreateRoot(): MerkleBundle =
+
+    @Transaction
+    open fun createRoot(): MerkleBundle =
         getRootSync() ?: MerkleBundle.emptyRoot().also { root ->
             root.id = insertBundleEntitySync(listOf(root)).first()
-            log.v("creating root ${root.id}")
         }
+
+    /** The single depth-0 root. Call with getLock() held so two callers can't both create one. */
+    fun getOrCreateRoot(): MerkleBundle =
+        getRootSync() ?: createRoot()
 
     private fun insertLeaf(key: ByteArray, msgId: Long): MerkleBundle {
         val leaf = MerkleBundle(key = key, depth = key.size * Byte.SIZE_BITS)
@@ -570,20 +574,14 @@ abstract class MerkleDao {
         bulkReplaceBundle(bundles)
     }
 
-    open fun merkleRehash(scheduler: Scheduler): Completable {
-        return getDefaultRoot()
-            .subscribeOn(scheduler)
-            .flatMapCompletable { r ->
-                Completable.fromAction {
-                    lock.withLock {
-                        if (r.children in 1..REHASH_BLOCK_SIZE)
-                            merkleRehashInMemory(r.id!!)
-                        else
-                            merkleRehash(r.id)
-                    }
-                }.subscribeOn(scheduler)
+    open fun merkleRehash(scheduler: Scheduler): Completable =
+        Completable.fromAction {
+            lock.withLock {
+                val r = getOrCreateRoot()
+                if (r.children in 1..REHASH_BLOCK_SIZE) merkleRehashInMemory(r.id!!)
+                else merkleRehash(r.id)
             }
-    }
+        }.subscribeOn(scheduler)
 
     open fun merkleRehashUnlocked(scheduler: Scheduler): Completable {
         return getDefaultRoot()
